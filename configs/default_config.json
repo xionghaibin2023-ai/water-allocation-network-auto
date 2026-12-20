@@ -1,0 +1,87 @@
+{
+  "grid": {
+    "cell_m": 240.0,
+    "crs": "auto_laea",
+    "buffer_km": 10.0
+  },
+  "conditioning": {
+    "sea_level_m": 0.0,
+    "sea_mode": "coastline",
+    "edge_outlet_max_elev_m": 5.5,
+    "edge_outlet_dilate_cells": 15,
+    "burn_depth_by_grade_m": {
+      "1": 20.0,
+      "2": 20.0,
+      "3": 20.0,
+      "4": 6.0,
+      "5": 6.0
+    },
+    "boundary_wall_m": 50.0,
+    "boundary_wall_sea_exempt_km": 2.0,
+    "boundary_wall_mouth_exempt_km": 10.0,
+    "mouth_channel_max_km": 100.0,
+    "mouth_channel_elev_weight_m": 1.0,
+    "mouth_channel_tiers_km": [
+      200.0,
+      300.0,
+      400.0
+    ],
+    "mouth_channel_tier_max_elev_m": 5.5,
+    "mouth_clip_extend_km": 30.0,
+    "mouth_connect_max_km": 0.0,
+    "estuary_max_dist_to_sea_km": 160.0,
+    "estuary_max_elev_m": 100.0
+  },
+  "snap": {
+    "rule": "C20_O3",
+    "c20_radius_m": 5000.0,
+    "area_tol_frac": 0.2,
+    "no_area_min_order": 3,
+    "o3_sections_only": true,
+    "stream_min_km2": 10.0,
+    "radius_m": 3000.0,
+    "min_acc_km2": 57.6
+  },
+  "tiers": {
+    "t2_river_support_cells": 2,
+    "t2_min_acc_cells": 1,
+    "t3_max_path_km": 720.0,
+    "t3_high_conf_path_km": 96.0,
+    "trace_limit_steps": 2000000,
+    "isolate_outside_zones": true
+  },
+  "dedup": {
+    "enabled": true,
+    "max_incr_area_frac": 0.05,
+    "same_site_max_cells": 2.0,
+    "reservoir_section_max_km": 5.0,
+    "outlet_chain_frac_of_zone_scale": 0.095,
+    "outlet_chain_max_km_cap": null,
+    "require_name_match": false,
+    "name_assisted": false,
+    "max_rounds": 10
+  },
+  "zone_outlets": {
+    "derive": true,
+    "min_share_of_zone_max": 0.25,
+    "min_acc_km2": 57.6
+  },
+  "terminals": {
+    "basin_terminal": "SEA",
+    "secondary_endorheic_min_up_km2": 57.6,
+    "hybas_endo_sink_trigger": 12,
+    "sink_to_basin_terminal": true,
+    "isolated_to_basin_terminal": true,
+    "sea_relation_min_share": 0.0,
+    "sea_relation_min_cells": 1,
+    "shift_sea_to_endo": true
+  },
+  "gates": {
+    "top_k_trunk": 4,
+    "outside_leak_max_frac": 0.01,
+    "non_ocean_abs_cells": 1000000,
+    "non_ocean_rel_frac": 0.05,
+    "max_unresolved_frac": 0.05,
+    "max_sink_nodes_frac": 0.0025
+  }
+}

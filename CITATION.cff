@@ -1,0 +1,69 @@
+cff-version: 1.2.0
+title: "water-allocation-network-auto (rowas_auto): Rule-Based Automated Water-Allocation Network Construction"
+message: "If you use this software or workflow, please cite the accompanying Water Resources Research manuscript and this repository."
+type: software
+version: "1.0.0"
+date-released: "2026-12-21"
+license: MIT
+repository-code: "https://github.com/xionghaibin2023-ai/water-allocation-network-auto"
+authors:
+  - family-names: Xiong
+    given-names: Haibin
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, College of Hydrology and Water Resources, Hohai University; China Institute of Water Resources and Hydropower Research"
+  - family-names: Di
+    given-names: Yanfeng
+    affiliation: "School of Geography and Ocean Science, Nanjing University"
+  - family-names: Guo
+    given-names: Xiaoyu
+    affiliation: "Harbin Natural Resources Survey, China Geological Survey"
+  - family-names: Ren
+    given-names: Liang
+    affiliation: "School of Environment, Tsinghua University"
+  - family-names: Lin
+    given-names: Pengfei
+    email: "linpf@iwhr.com"
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
+  - family-names: You
+    given-names: Jinjun
+    email: "youjj@iwhr.com"
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
+  - family-names: Yu
+    given-names: Rongkang
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, College of Hydrology and Water Resources, Hohai University; China Institute of Water Resources and Hydropower Research"
+  - family-names: Wang
+    given-names: Ziyao
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
+  - family-names: Lin
+    given-names: Danni
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
+preferred-citation:
+  type: article
+  title: "Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data"
+  journal: "Water Resources Research"
+  year: 2026
+  authors:
+    - family-names: Xiong
+      given-names: Haibin
+    - family-names: Di
+      given-names: Yanfeng
+    - family-names: Guo
+      given-names: Xiaoyu
+    - family-names: Ren
+      given-names: Liang
+    - family-names: Lin
+      given-names: Pengfei
+    - family-names: You
+      given-names: Jinjun
+    - family-names: Yu
+      given-names: Rongkang
+    - family-names: Wang
+      given-names: Ziyao
+    - family-names: Lin
+      given-names: Danni
+keywords:
+  - water-allocation network
+  - hydrography
+  - stream burning
+  - directed acyclic graph
+  - global open data
+  - HydroSHEDS

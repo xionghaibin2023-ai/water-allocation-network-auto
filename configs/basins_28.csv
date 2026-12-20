@@ -1,0 +1,29 @@
+basin_no,slug,basin_name,group,main_bas_id,hybas_region,hb_level,min_strahler_order,is_plain_canal,area_km2,koppen,cold_flag,endorheic_flag,delta_flag,irrigated_delta_flag,arid_flag,mountain_flag,validate_holdout,published_in_main_zenodo
+1,01_Krishna,Krishna,Core,4060027940,as,6,3,True,258784.1,BSh,False,False,True,True,True,False,True,True
+2,02_Indus,Indus,Core,4060033640,as,6,3,True,864624.3,BWh,False,False,True,True,True,True,False,True
+3,03_Columbia,Columbia,Core,7060014930,na,6,4,False,669400.4,Dsb,True,False,False,False,False,True,True,True
+4,04_Sao_Francisco,São Francisco,Core,6060011780,sa,6,4,False,637202.5,Aw,False,False,False,False,True,False,True,True
+5,05_Murray_Darling,Murray–Darling,Core,5060073410,au,6,3,True,1055416.7,BSh,False,False,False,False,True,False,True,True
+6,06_Mississippi,Mississippi,Core,7060047060,na,7,4,False,3240617.2,Dfa,True,False,True,False,False,False,True,True
+7,07_Limpopo,Limpopo,Core,1060012590,af,6,4,False,412581.0,BSh,False,False,False,False,True,False,True,True
+8,08_Po,Po,Core,2060013010,eu,6,3,True,73289.7,Cfa,False,False,True,True,False,True,True,True
+9,09_Mekong,Mekong,Core,4060017020,as,6,3,True,775566.5,Aw,False,False,True,True,False,False,True,True
+10,10_Chao_Phraya,Chao Phraya,Core,4060018280,as,7,3,True,144310.4,Aw,False,False,True,True,False,False,True,True
+11,11_Colorado,Colorado,Core,7060008710,na,6,3,True,661111.7,BSk,False,False,True,True,True,True,True,True
+12,12_Rhine,Rhine,Core,2060023010,eu,7,3,True,163122.6,Cfb,False,False,True,True,False,True,True,True
+13,13_Yenisei,Yenisei,Extension,3060004740,si,6,4,False,2505667.2,Dfc,True,False,True,False,False,False,True,True
+14,14_Danube,Danube,Extension,2060008490,eu,6,4,False,795317.9,Dfb,True,False,True,False,False,False,True,True
+15,15_Great_Salt_Lake,Great Salt Lake,Extension,7060073620,na,7,4,False,90233.1,BSk,False,True,False,False,True,True,True,True
+16,16_Orange,Orange,Extension,1060015850,af,6,4,False,977323.8,BWh,False,False,False,False,True,False,True,True
+17,17_Parana,Paraná,Extension,6060016970,sa,7,4,False,2646302.0,Aw,False,False,True,False,False,False,True,True
+18,18_Godavari,Godavari,Extension,4060027780,as,6,3,True,310377.5,Aw,False,False,True,True,False,False,True,True
+19,19_Rio_Grande,Rio Grande,Extension,7060049270,na,6,3,True,848798.3,BSk,False,False,True,True,True,False,True,True
+20,20_Rhone,Rhône,Extension,2060016510,eu,7,4,False,96636.9,Cfb,False,False,True,False,False,True,True,True
+21,21_Sacramento_San_Joaquin,Sacramento–San Joaquin,Extension,7060013550,na,6,3,True,156294.7,Csa,False,False,True,True,False,True,True,True
+22,22_Zambezi,Zambezi,Extension,1060011660,af,6,4,False,1378103.7,Cwa,False,False,True,False,False,False,True,True
+23,23_Ob,Ob,Extension,3060001840,si,7,4,False,3088705.5,Dfb,True,False,False,False,False,False,True,True
+24,24_Syr_Darya,Syr Darya,Extension,4060050240,as,6,3,True,325872.9,BWk,False,True,False,False,True,False,True,True
+25,25_Amu_Darya,Amu Darya,Extension,4060050220,as,6,3,True,639852.9,BWk,False,True,True,True,True,False,True,True
+26,26_Awash,Awash,Extension,1060040320,af,7,4,False,99445.4,BSh,False,True,False,False,True,True,True,True
+27,27_Kaveri,Kaveri,Extension,4060028760,as,6,3,True,78368.7,Aw,False,False,True,True,False,False,True,True
+28,28_Yangtze,Yangtze,Yangtze,4060009880,as,7,3,True,1924625.0,Cfa,False,False,True,True,False,False,True,False

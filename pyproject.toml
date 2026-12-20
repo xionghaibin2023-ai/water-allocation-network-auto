@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rowas-auto"
+version = "1.0.0"
+description = "Rule-based automated construction and multi-basin evaluation of water-allocation networks from global open data"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    {name = "Haibin Xiong"},
+    {name = "Yanfeng Di"},
+    {name = "Xiaoyu Guo"},
+    {name = "Liang Ren"},
+    {name = "Pengfei Lin", email = "linpf@iwhr.com"},
+    {name = "Jinjun You", email = "youjj@iwhr.com"},
+    {name = "Rongkang Yu"},
+    {name = "Ziyao Wang"},
+    {name = "Danni Lin"},
+]
+dependencies = [
+    "geopandas>=1.0.0",
+    "matplotlib>=3.8.0",
+    "networkx>=3.2.0",
+    "numpy>=1.26.0",
+    "pandas>=2.1.0",
+    "pillow>=10.0.0",
+    "psutil>=5.9.0",
+    "pyogrio>=0.7.0",
+    "rasterio>=1.3.9",
+    "scipy>=1.11.0",
+    "shapely>=2.0.0",
+    "whitebox==2.3.6",
+]
+
+[project.urls]
+Repository = "https://github.com/xionghaibin2023-ai/water-allocation-network-auto"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,14 @@
+{
+  "WAN_DATA_ROOT": "./data/public_inputs",
+  "WAN_WORK_ROOT": "./work",
+  "WAN_OUTPUT_ROOT": "./outputs",
+  "expected_layout_under_WAN_DATA_ROOT": {
+    "gedtm30_tif": "gedtm30/gedtm_rf_m_240m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif",
+    "hydrorivers_dir": "hydrorivers/HydroRIVERS_v10_<region>_shp.zip",
+    "hydrobasins_dir": "hydrobasins/hybas_<region>_lev01-12_v1c.zip",
+    "hydrolakes_zip": "hydrolakes/HydroLAKES_polys_v10_shp.zip",
+    "gdw_shp": "gdw/GDW_barriers_v1_0.shp",
+    "geoboundaries_cgaz_gpkg": "geoboundaries/geoBoundariesCGAZ_ADM2.gpkg",
+    "geoboundaries_license_csv": "geoboundaries/geoBoundaries_licenses.csv"
+  }
+}

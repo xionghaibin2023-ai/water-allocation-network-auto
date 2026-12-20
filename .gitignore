@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Local geospatial inputs, large rasters, and run outputs
+data/
+work/
+outputs/
+*.tif
+*.tiff
+*.vrt
+*.ovr
+*.aux.xml
+*.gpkg
+*.gpkg-wal
+*.gpkg-shm
+*.gpkg-journal
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.sbn
+*.sbx
+*.qix
+*.shp.xml
+*.geojson
+*.parquet
+*.nc
+*.npy
+*.npz
+*.qgz
+*.zip
+*.pkl
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
