@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""F6 Tier-B redraw: Unit-to-node mapping comparison in the Yangtze basin (Upgraded Scheme A Lock 5).
+"""F6: Unit-to-node mapping comparison in the Yangtze basin (Scheme A Lock 5).
 
-Key upgrades over v6 (`20261217_v6`):
+Design highlights:
   1. Unified Scheme A Lock 5 palette paired 1:1 with Figure S3:
        - First arrival (adopted hero):   #1B4965 deep ocean blue (solid ●)
        - Least cost (rivers + dams):     #C95B2B warm terracotta-amber (hollow □; Best of 16 solid ◆)
@@ -12,7 +12,7 @@ Key upgrades over v6 (`20261217_v6`):
        - Secondary `Least cost` hollow square refined to balanced scale (s=42 in a, s=38 in b);
        - Exact tie at Zone 1 (100% vs 100%) uses symmetric horizontal micro-dodge (±0.12) so the
          blue dot is no longer trapped inside a giant red square.
-  3. Preserves Round-6 zero-axis baseline (`axhline(0)`, `ylim(-6.5, 106.5)`) and all R6C assertions.
+  3. Preserves zero-axis baseline (`axhline(0)`, `ylim(-6.5, 106.5)`) and pre-plot fidelity assertions.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ from fig_style_tierb_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R6C,
+    RES_MAPPING,
     STYLE_MODE,
     TXT_TOKENS,
     W2,
@@ -60,9 +60,9 @@ assert len(F6_COLORS) == len(set(F6_COLORS.values()))
 
 
 def build_figure() -> plt.Figure:
-    mp = rd(R6C / "5_结果/映射对照_汇总.csv")
-    full = mp[mp["范围"] == "全流域"].set_index("口径标签")
-    reg = mp[mp["范围"].str.startswith("二级区")].copy()
+    mp = rd(RES_MAPPING / "mapping_summary.csv")
+    full = mp[mp["scope"] == "Whole basin"].set_index("scheme_label")
+    reg = mp[mp["scope"].str.startswith("Zone") | mp["scope"].isin(["Lake-plain zone", "Lower plain zone"])].copy()
 
     keys = {
         "first": "first_r1000",
@@ -70,22 +70,22 @@ def build_figure() -> plt.Figure:
         "best": "orig_t1000_k10000_r1000",
         "lcn": "nodes_k10000_r1000",
     }
-    nunits = int(full.loc[keys["first"], "可对照单元数"])
-    counts = {k: int(full.loc[v, "主份额一致数"]) for k, v in keys.items()}
+    nunits = int(full.loc[keys["first"], "comparable_units"])
+    counts = {k: int(full.loc[v, "dominant_share_agree"]) for k, v in keys.items()}
 
     sixteen = full[~full.index.str.contains("_b0")]
     sixteen = sixteen[~sixteen.index.str.startswith("first")]
-    assert len(sixteen) == 16 and int(sixteen["主份额一致数"].max()) == counts["best"]
+    assert len(sixteen) == 16 and int(sixteen["dominant_share_agree"].max()) == counts["best"]
     assert (counts["first"], counts["lc"], counts["best"], counts["lcn"], nunits) == (219, 118, 170, 69, 297)
 
-    get_reg = lambda lbl: reg[reg["口径标签"] == lbl].set_index("范围")
+    get_reg = lambda lbl: reg[reg["scheme_label"] == lbl].set_index("scope")
     fa, zo, zn = get_reg(keys["first"]), get_reg(keys["lc"]), get_reg(keys["lcn"])
     idx = list(fa.index)
-    assert len(idx) == 12 and int(fa.loc[idx, "可对照单元数"].sum()) == nunits
+    assert len(idx) == 12 and int(fa.loc[idx, "comparable_units"].sum()) == nunits
 
-    r_fa = 100.0 * fa.loc[idx, "主份额一致率"].to_numpy(dtype=float)
-    r_zo = 100.0 * zo.loc[idx, "主份额一致率"].to_numpy(dtype=float)
-    r_zn = 100.0 * zn.loc[idx, "主份额一致率"].to_numpy(dtype=float)
+    r_fa = 100.0 * fa.loc[idx, "dominant_share_agreement"].to_numpy(dtype=float)
+    r_zo = 100.0 * zo.loc[idx, "dominant_share_agreement"].to_numpy(dtype=float)
+    r_zn = 100.0 * zn.loc[idx, "dominant_share_agreement"].to_numpy(dtype=float)
     assert abs(r_zo[-1] - 0.0) < 1e-6, f"Expected Lower plain zone LC=0%, got {r_zo[-1]}"
 
     fig = plt.figure(figsize=(W2, 4.68))

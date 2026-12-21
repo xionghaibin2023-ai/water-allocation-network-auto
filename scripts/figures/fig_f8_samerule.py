@@ -36,31 +36,31 @@ assert len(F8B_SHAPLEY_COLORS) == len(set(F8B_SHAPLEY_COLORS.values()))
 
 
 def build_figure() -> plt.Figure:
-    q_raw = rd(R6A / "5_结果/留出站四口径汇总.csv")
-    q = q_raw[q_raw["范围层级"] == "全体"].set_index("口径")
-    n_core = int(q.loc["R3_NEAREST", "站数"])
+    q_raw = rd(RES_HOLDOUT / "holdout_four_products.csv")
+    q = q_raw[q_raw["scope_level"] == "overall"].set_index("scheme")
+    n_core = int(q.loc["THIS_NEAREST", "gauge_count"])
     assert n_core == 1173
 
     rows_same = [
-        ("R3_NEAREST", "This study (240 m)", True),
+        ("THIS_NEAREST", "This study (240 m)", True),
         ("HS_NEAREST", "HydroSHEDS 15″", False),
         ("IHU_SAME", "MERIT-IHU 30″", False),
         ("MERIT_NEAREST", "MERIT Hydro 3″", False),
     ]
     rows_guided = [
-        ("R3_GUIDED", "This study (240 m)", True),
+        ("THIS_GUIDED", "This study (240 m)", True),
         ("HS_GUIDED", "HydroSHEDS 15″", False),
         ("MERIT_GUIDED", "MERIT Hydro 3″", False),
     ]
     for k, _, _ in rows_same + rows_guided:
-        assert k in q.index and int(q.loc[k, "站数"]) == n_core
+        assert k in q.index and int(q.loc[k, "gauge_count"]) == n_core
 
-    sh = rd(R6A / "5_结果/差距分解_贡献汇总.csv")
-    for base_name, rng, exp_tot in (("MERIT", "全部", 20.1), ("HydroSHEDS", "全部", 18.7)):
-        sub = sh[(sh["对照底座"] == base_name) & (sh["范围"] == rng)]
+    sh = rd(RES_HOLDOUT / "shapley_gap_decomposition.csv")
+    for base_name, rng, exp_tot in (("MERIT", "all", 20.1), ("HydroSHEDS", "all", 18.7)):
+        sub = sh[(sh["benchmark_base"] == base_name) & (sh["scope"] == rng)]
         assert len(sub) == 1
         r = sub.iloc[0]
-        assert abs(float(r["总差距(百分点)"]) - exp_tot) < 0.1
+        assert abs(float(r["total_gap_pp"]) - exp_tot) < 0.1
 
     fig = plt.figure(figsize=(W2, 3.68))
     gs_a = fig.add_gridspec(1, 1, left=0.140, right=0.470, top=0.910, bottom=0.220)
@@ -81,8 +81,8 @@ def build_figure() -> plt.Figure:
     le10_summary: dict[str, float] = {}
     for yy, (k, nm, is_hero) in zip(y_all_a, rows_all_a):
         r = q.loc[k]
-        un = float(r["未匹配数"]) / float(n_core)
-        p5, p10, p20 = float(r["≤5%比例"]), float(r["≤10%比例"]), float(r["≤20%比例"])
+        un = float(r["unmatched_count"]) / float(n_core)
+        p5, p10, p20 = float(r["share_le5"]), float(r["share_le10"]), float(r["share_le20"])
         parts = [p5, p10 - p5, p20 - p10, 1.0 - p20 - un, un]
         assert all(v >= -1e-9 for v in parts) and abs(sum(parts) - 1.0) < 1e-6
         le10_summary[k] = p10 * 100.0
@@ -137,16 +137,16 @@ def build_figure() -> plt.Figure:
         ("MERIT", F8B_SHAPLEY_COLORS["base_merit"], y_merit, 7.06, "vs. MERIT Hydro 3″ (area-guided)", "white"),
         ("HydroSHEDS", F8B_SHAPLEY_COLORS["base_hs"], y_hs, 2.86, "vs. HydroSHEDS 15″ (area-guided)", C_BAND),
     ]
-    ranges = [("全部", "All gauges", True), ("<5000", "<5,000 km²", False), ("≥5000", "≥5,000 km²", False)]
+    ranges = [("all", "All gauges", True), ("<5000", "<5,000 km²", False), ("≥5000", "≥5,000 km²", False)]
     yticks_b, ylabels_b, ybold_b = [], [], []
 
     for base_key, base_col, ys_blk, hdr_y, hdr_txt, bg_col in blocks:
         b.text(0.40, hdr_y, hdr_txt, fontsize=6.7, fontweight="bold", color=C_TXT, ha="left", va="bottom",
                bbox=text_halo(alpha=0.92, pad=0.4, facecolor=bg_col), zorder=4.5)
         for yy, (rng_k, rng_lbl, is_all) in zip(ys_blk, ranges):
-            r = sh[(sh["对照底座"] == base_key) & (sh["范围"] == rng_k)].iloc[0]
-            rule_pp, base_pp, tot_pp = float(r["规则贡献_Shapley"]), float(r["底座贡献_Shapley"]), float(r["总差距(百分点)"])
-            rule_pct = float(r["规则贡献占比_Shapley"]) * 100.0
+            r = sh[(sh["benchmark_base"] == base_key) & (sh["scope"] == rng_k)].iloc[0]
+            rule_pp, base_pp, tot_pp = float(r["phi_snapping_pp"]), float(r["phi_base_pp"]), float(r["total_gap_pp"])
+            rule_pct = float(r["snapping_share_frac"]) * 100.0
             b.barh(yy, rule_pp, left=0.0, height=bar_h_b, color=F8B_SHAPLEY_COLORS["snapping_rule"], edgecolor="white", linewidth=0.65, zorder=3.0)
             b.barh(yy, base_pp, left=rule_pp, height=bar_h_b, color=base_col, edgecolor="white", linewidth=0.65, zorder=3.0)
             if rule_pp >= 4.2:

@@ -409,7 +409,7 @@ def style_panel_header(
     """Place an outside lowercase bold panel tag and optional bold short subtitle.
 
     By default ``show_subtitle=False`` suppresses the subtitle to honor the
-    workspace policy ("小图短标题默认关"). Pass ``show_subtitle=True`` explicitly
+    figure style policy (panel subtitles disabled by default). Pass ``show_subtitle=True`` explicitly
     when a journal style or user prompt asks for inline bold panel subtitles.
     """
     clean_tag = str(tag).strip()
@@ -488,7 +488,7 @@ def add_kpi_callout(
     if len(parsed) > 2:
         raise ValueError(
             f"add_kpi_callout allows at most 2 lines (received {len(parsed)}); "
-            "move multi-line statistics into 图件附注.md instead of crowding the canvas."
+            "move multi-line statistics into the figure notes instead of crowding the canvas."
         )
 
     n = len(parsed)

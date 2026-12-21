@@ -1,19 +1,17 @@
 # -*- coding: utf-8 -*-
-"""FS2 Tier-B redraw: Manual-step replacement & merging parameter sensitivity (Scheme A + clean x=1 anchor).
+"""FS2: Manual-step replacement and merging-parameter sensitivity (Scheme A with shared x=1 anchor).
 
-Key upgrades over v6 (`20261217_v6`):
-  1. Eliminates the shared-default symbol occlusion at `(x = 1, 98.3%)`:
-       - Each of the 3 parameter curves plots its own distinct marker ONLY on perturbed settings
-         (`x != 1.0`), so no opaque hollow triangle buries the other two curves at `x = 1`;
-       - Renders ONE dedicated shared `Default baseline (all 3, x = 1)` bullseye-diamond anchor at
-         `(1.0, 98.3%)` clearly explained in the compact 2-column bottom legend.
-  2. Eliminates the paper-orphan purple (`#7B3F8C`), harmonizing all colors to Scheme A:
+Layout and palette:
+  1. Each of the 3 parameter curves plots its own marker only on perturbed settings
+     (`x != 1.0`), with one shared `Default baseline (x = 1)` diamond anchor at
+     `(1.0, 98.3%)` explained in the bottom legend.
+  2. Unified Scheme A palette:
        - Panel (a): Rewritten as parameters `#1B4965`, Replaced by new rules `#4A7FA4`,
                     Remain manual `#A62639`.
-       - Panel (b): Outlet-chain `#1B4965 (●)`, Area-increment `#D97228 (■)`,
-                    Cross-type merging `#2A8C82 (▲, dashed)`, Over-merge alert `#A62639`.
-  3. Preserves 100% of upstream R2 assertions (`36 = 21 + 13 + 2`, default `98.3%`,
-     over-merge `99.03% at tolerance = 0.25`).
+       - Panel (b): Outlet-chain `#1B4965`, Area-increment `#D97228`,
+                    Cross-type merging `#2A8C82`, Over-merge alert `#A62639`.
+  3. Verifies upstream automation-sensitivity assertions (`36 = 21 + 13 + 2`, default
+     `98.3%`, over-merge `99.03% at tolerance = 0.25`).
 """
 from __future__ import annotations
 
@@ -36,7 +34,7 @@ from fig_style_tierb_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R2,
+    RES_AUTO,
     STYLE_MODE,
     TXT_TOKENS,
     W2,
@@ -52,10 +50,10 @@ from matplotlib.lines import Line2D
 
 
 def _parse_merging_sensitivity() -> tuple[tuple[list[float], list[float]], ...]:
-    txt = (R2 / "5_结果/自动规则说明.md").read_text(encoding="utf-8")
+    txt = (RES_AUTO / "results" / "auto_rules_sensitivity.md").read_text(encoding="utf-8")
 
     def grab(sym: str) -> tuple[list[float], list[float]]:
-        m = re.search(rf"- {sym} = ([^→]+)→ ([^；;\n]+)", txt)
+        m = re.search(rf"- {sym} = ([^→>-]+)(?:→|->) ([^;\n]+)", txt)
         assert m is not None, f"Could not parse sensitivity for {sym}"
         xs = [float(v) for v in re.findall(r"\d+\.?\d*", m.group(1))]
         ys = [float(v) for v in re.findall(r"\d+\.?\d*", m.group(2))]
@@ -66,15 +64,15 @@ def _parse_merging_sensitivity() -> tuple[tuple[list[float], list[float]], ...]:
 
 
 def build_figure() -> plt.Figure:
-    inv = rd(R2 / "5_结果/人工环节盘点表.csv")
-    cnt = inv["分类"].value_counts()
+    inv = rd(RES_AUTO / "results" / "manual_steps_inventory.csv")
+    cnt = inv["category"].value_counts()
     n_tot = int(len(inv))
     (fx, fy), (ex, ey), (dx, dy) = _parse_merging_sensitivity()
 
     rows_a = [
-        ("可直接参数化", "Rewritten as\nparameters", FS2_PAL["param"], TXT_TOKENS["first"], True),
-        ("需要新规则", "Replaced by\nnew rules", FS2_PAL["rules"], C_TXT, False),
-        ("只能保留为人工", "Remain\nmanual", FS2_PAL["manual"], TXT_TOKENS["crimson"], True),
+        ("parameterizable", "Rewritten as\nparameters", FS2_PAL["param"], TXT_TOKENS["first"], True),
+        ("new_rule_required", "Replaced by\nnew rules", FS2_PAL["rules"], C_TXT, False),
+        ("remain_manual", "Remain\nmanual", FS2_PAL["manual"], TXT_TOKENS["crimson"], True),
     ]
     counts_a = [int(cnt.get(k, 0)) for k, _, _, _, _ in rows_a]
     assert sum(counts_a) == n_tot and n_tot == 36

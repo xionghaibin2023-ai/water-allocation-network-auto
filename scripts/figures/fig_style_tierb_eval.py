@@ -1,8 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Standalone Scheme A visual style foundation for Tier-B WRR figures (F4, F6, FS1, FS2, FS3).
-
-Strictly isolated inside:
-  配置网络自动构建_WRR/5_画图/20261220_独立重绘_TierB_F4_F6_FS1_3/
+"""Standalone Scheme A visual style foundation for evaluation figures (F4, F6, FS1, FS2, FS3).
 
 Design pillars (100% harmonized with Scheme A F2 / F3 / F5 / F7 / F9):
   1. Lock 2 strict preservation (`F4 <-> F5`):
@@ -26,7 +23,7 @@ Design pillars (100% harmonized with Scheme A F2 / F3 / F5 / F7 / F9):
        - Over-merge alert / Manual: #A62639 (crisp berry-crimson)
        - Shared default anchor:     #1F2429 (deep ink diamond at x = 1, 98.3%)
 
-All upstream computational directories (`R1, R2, R6C, R11, R17, Q3`) are strictly READ-ONLY.
+All upstream computational directories are strictly READ-ONLY.
 """
 from __future__ import annotations
 
@@ -48,33 +45,27 @@ import numpy as np
 import pandas as pd
 
 # ---------------------------------------------------------------------------
-# Isolated output roots (NEVER write outside 20261220_独立重绘_TierB_F4_F6_FS1_3)
+# Output roots (configured via WAN_FIG_OUTPUT_DIR, defaulting to ./outputs/figures)
 # ---------------------------------------------------------------------------
-ROOT = HERE.parent
-VAL_DIR = ROOT / "4_验证"
-PREV = VAL_DIR / "图预览"
-ZOOM_DIR = VAL_DIR / "放大核查"
-OUT = ROOT / "5_结果" / "图"
-PDF_OUT = ROOT / "5_结果" / "投稿图件"
-
-# Read-only references (v6 originals + sister F3/F7/F9 folder + paper root)
-V6_ROOT = ROOT.parent / "20261217_v6六轮去AI重构与版面精修"
-V6_PNG_DIR = V6_ROOT / "5_结果" / "图"
-V6_PDF_DIR = V6_ROOT / "5_结果" / "投稿图件"
-TIERA_ROOT = ROOT.parent / "20261220_独立重绘_F3_F7_F9"
-PAPER_ROOT = ROOT.parent.parent
+ROOT = HERE.parents[1]
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(ROOT / "outputs" / "figures")))
+VAL_DIR = FIG_OUT / "validation"
+PREV = VAL_DIR / "previews"
+ZOOM_DIR = VAL_DIR / "zoom_qa"
+OUT = FIG_OUT / "png"
+PDF_OUT = FIG_OUT / "pdf"
 
 # ---------------------------------------------------------------------------
-# Read-only upstream computational roots (NEVER modify files here)
+# Read-only upstream computational roots (configured via WAN_RESULTS_ROOT / WAN_VALIDATION_ROOT)
 # ---------------------------------------------------------------------------
 P = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results"))
-R1 = P / "计算-长江控制实验_面积引导吸附与误差分解"
-R2 = P / "计算-去人工化改造_自动规则与长江回归"
-R6C = P / "计算-长江映射机制对照_首达簇vs成本映射"
-Q3 = P / "Q3验证-三臂烧切对照" / "3_结果"
-CLAUDE_VAL = pathlib.Path(os.environ.get("WAN_VALIDATION_ROOT", str(P / "validation")))
-R11 = CLAUDE_VAL / "计算-留出站点集说明与规则选择影响" / "5_结果"
-R17 = CLAUDE_VAL / "计算-全球流程烧切方案对照" / "5_结果"
+RES_YANGTZE = P / "yangtze_benchmark"
+RES_AUTO = P / "automation_sensitivity"
+RES_MAPPING = P / "yangtze_mapping_comparison"
+RES_BURNING_YZ = P / "yangtze_burning_arms" / "results"
+VAL_ROOT = pathlib.Path(os.environ.get("WAN_VALIDATION_ROOT", str(P / "validation")))
+VAL_RULES = VAL_ROOT / "holdout_and_rules"
+VAL_BURNING = VAL_ROOT / "global_burning_schemes"
 
 
 def rd(path: pathlib.Path | str) -> pd.DataFrame:
@@ -320,35 +311,35 @@ def save_fig(
 
 
 # ---------------------------------------------------------------------------
-# Basin name mapping (Chinese -> English)
+# Basin display-name registry (slug/canonical -> display label)
 # ---------------------------------------------------------------------------
 EN = {
-    "高韦里河": "Kaveri",
-    "大盐湖流域": "Great Salt Lake",
-    "罗讷河": "Rhône",
-    "阿瓦什河": "Awash",
-    "萨克拉门托-圣华金河": "Sacramento–San Joaquin",
-    "戈达瓦里河": "Godavari",
-    "锡尔河": "Syr Darya",
-    "阿姆河": "Amu Darya",
-    "多瑙河": "Danube",
-    "格兰德河": "Rio Grande",
-    "奥兰治河": "Orange",
-    "赞比西河": "Zambezi",
-    "叶尼塞河": "Yenisei",
-    "巴拉那河": "Paraná",
-    "鄂毕河": "Ob",
-    "波河": "Po",
-    "湄南河": "Chao Phraya",
-    "莱茵河": "Rhine",
-    "克里希纳河": "Krishna",
-    "林波波河": "Limpopo",
-    "圣弗朗西斯科河": "São Francisco",
-    "科罗拉多河": "Colorado",
-    "哥伦比亚河": "Columbia",
-    "湄公河": "Mekong",
-    "印度河": "Indus",
-    "墨累-达令河": "Murray–Darling",
-    "长江": "Yangtze",
-    "密西西比河": "Mississippi",
+    "01_Krishna": "Krishna", "Krishna": "Krishna",
+    "02_Indus": "Indus", "Indus": "Indus",
+    "03_Columbia": "Columbia", "Columbia": "Columbia",
+    "04_Sao_Francisco": "São Francisco", "São Francisco": "São Francisco", "Sao Francisco": "São Francisco",
+    "05_Murray_Darling": "Murray–Darling", "Murray–Darling": "Murray–Darling", "Murray-Darling": "Murray–Darling",
+    "06_Mississippi": "Mississippi", "Mississippi": "Mississippi",
+    "07_Limpopo": "Limpopo", "Limpopo": "Limpopo",
+    "08_Po": "Po", "Po": "Po",
+    "09_Mekong": "Mekong", "Mekong": "Mekong",
+    "10_Chao_Phraya": "Chao Phraya", "Chao Phraya": "Chao Phraya",
+    "11_Colorado": "Colorado", "Colorado": "Colorado",
+    "12_Rhine": "Rhine", "Rhine": "Rhine",
+    "13_Yenisei": "Yenisei", "Yenisei": "Yenisei",
+    "14_Danube": "Danube", "Danube": "Danube",
+    "15_Great_Salt_Lake": "Great Salt Lake", "Great Salt Lake": "Great Salt Lake",
+    "16_Orange": "Orange", "Orange": "Orange",
+    "17_Parana": "Paraná", "Paraná": "Paraná", "Parana": "Paraná",
+    "18_Godavari": "Godavari", "Godavari": "Godavari",
+    "19_Rio_Grande": "Rio Grande", "Rio Grande": "Rio Grande",
+    "20_Rhone": "Rhône", "Rhône": "Rhône", "Rhone": "Rhône",
+    "21_Sacramento_San_Joaquin": "Sacramento–San Joaquin", "Sacramento–San Joaquin": "Sacramento–San Joaquin",
+    "22_Zambezi": "Zambezi", "Zambezi": "Zambezi",
+    "23_Ob": "Ob", "Ob": "Ob",
+    "24_Syr_Darya": "Syr Darya", "Syr Darya": "Syr Darya",
+    "25_Amu_Darya": "Amu Darya", "Amu Darya": "Amu Darya",
+    "26_Awash": "Awash", "Awash": "Awash",
+    "27_Kaveri": "Kaveri", "Kaveri": "Kaveri",
+    "28_Yangtze": "Yangtze", "Yangtze": "Yangtze",
 }

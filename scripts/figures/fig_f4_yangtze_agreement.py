@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""F4 Tier-B redraw: Yangtze spill-edge agreement & error decomposition (Scheme A + Lock 2 intact).
+"""F4: Yangtze spill-edge agreement and error decomposition (Scheme A + Lock 2 intact).
 
-Key upgrades over v6 (`20261217_v6`):
+Design highlights:
   1. STRICT Lock 2 preservation with Figure 5 (`F5_yangtze_map.png`):
        - Snapping error:      #C85A17 (exact 1:1 match!)
        - Structural residual: #1F3A52 (sub-origins #1F3A52 / #5A7389 / #A8B9C8, exact 1:1 match!)
@@ -40,7 +40,7 @@ from fig_style_tierb_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R1,
+    RES_YANGTZE,
     STYLE_MODE,
     TXT_TOKENS,
     W2,
@@ -112,21 +112,21 @@ def _draw_step_bracket(
 
 
 def build_figure() -> plt.Figure:
-    sch = rd(R1 / "5_结果/吸附方案一致率汇总.csv").set_index("方案")
-    oos = rd(R1 / "5_结果/跨流域样本外检验.csv")
-    yz = oos[oos["流域"] == "长江"].set_index("方案")
-    tb = rd(R1 / "5_结果/误差三分解_紧上限.csv").set_index("范围")
+    sch = rd(RES_YANGTZE / "yangtze_snapping_rule_summary.csv").set_index("scheme")
+    oos = rd(RES_YANGTZE / "china_5_out_of_sample_basins_summary.csv")
+    yz = oos[oos["basin"] == "Yangtze"].set_index("scheme")
+    tb = rd(RES_YANGTZE / "yangtze_error_decomposition.csv").set_index("scope")
 
-    total = int(tb.loc["全流域", "普通边数"])
-    agree = int(tb.loc["全流域", "全球版一致数"])
-    snap = int(tb.loc["全流域", "可由吸附消除数"])
-    strc = int(tb.loc["全流域", "紧上限下仍不一致数"])
+    total = int(tb.loc["Whole basin", "regular_edges"])
+    agree = int(tb.loc["Whole basin", "global_agree"])
+    snap = int(tb.loc["Whole basin", "snapping_eliminable"])
+    strc = int(tb.loc["Whole basin", "structural_residual"])
     assert (total, agree, snap, strc) == (414, 339, 51, 24) and agree + snap + strc == total
 
     sr = [
-        ("Operational rerouting", int(tb.loc["全流域", "紧上限下仍不一致_重路由"])),
-        ("Terrain divergence (D8)", int(tb.loc["全流域", "紧上限下仍不一致_原始D8"])),
-        ("Headwater cutoff", int(tb.loc["全流域", "紧上限下仍不一致_T3头源"])),
+        ("Operational rerouting", int(tb.loc["Whole basin", "structural_residual_rerouted"])),
+        ("Terrain divergence (D8)", int(tb.loc["Whole basin", "structural_residual_raw_d8"])),
+        ("Headwater cutoff", int(tb.loc["Whole basin", "structural_residual_t3_headwater"])),
     ]
     assert [v for _, v in sr] == [14, 9, 1] and sum(v for _, v in sr) == strc
 
@@ -140,7 +140,7 @@ def build_figure() -> plt.Figure:
     ]
     vals = []
     for k, nm, col, mk, is_hero, is_diag, txt_col in rows:
-        n = int(sch.loc[k, "普通边一致数"]) if k in sch.index else int(yz.loc[k, "普通边一致数"])
+        n = int(sch.loc[k, "regular_edges_agree"]) if k in sch.index else int(yz.loc[k, "regular_edges_agree"])
         assert 0 < n <= total
         vals.append((k, nm, n, 100.0 * n / total, col, mk, is_hero, is_diag, txt_col))
 
@@ -339,14 +339,14 @@ def build_figure() -> plt.Figure:
     # =========================================================================
     # Panel (c): 12 Yangtze subzones (hero adopted dot + refined secondary diamond + tie micro-dodge)
     # =========================================================================
-    z = tb.drop(index="全流域").copy()
+    z = tb.drop(index="Whole basin").copy()
     xs = np.arange(len(z), dtype=float)
-    g = (100.0 * z["全球版一致数"] / z["普通边数"]).to_numpy(dtype=float)
-    u = (100.0 * z["紧上限一致数"] / z["普通边数"]).to_numpy(dtype=float)
-    ns = z["普通边数"].to_numpy(dtype=int)
+    g = (100.0 * z["global_agree"] / z["regular_edges"]).to_numpy(dtype=float)
+    u = (100.0 * z["upper_bound_agree"] / z["regular_edges"]).to_numpy(dtype=float)
+    ns = z["regular_edges"].to_numpy(dtype=int)
     assert len(z) == 12 and int(ns.sum()) == total
-    assert (int(z.loc["F11", "全球版一致数"]), int(z.loc["F11", "普通边数"])) == (9, 15)
-    assert (int(z.loc["F12", "全球版一致数"]), int(z.loc["F12", "普通边数"])) == (2, 14)
+    assert (int(z.loc["Lake-plain zone", "global_agree"]), int(z.loc["Lake-plain zone", "regular_edges"])) == (9, 15)
+    assert (int(z.loc["Lower plain zone", "global_agree"]), int(z.loc["Lower plain zone", "regular_edges"])) == (2, 14)
 
     apply_grid(c, axis="y", zorder=0.0)
     c.axvspan(len(z) - 2.5, len(z) - 0.42, color=C_BAND, zorder=0.2)
@@ -406,8 +406,8 @@ def build_figure() -> plt.Figure:
         label="National-area diagnostic",
     )
 
-    idx_f11 = list(z.index).index("F11")
-    idx_f12 = list(z.index).index("F12")
+    idx_f11 = list(z.index).index("Lake-plain zone")
+    idx_f12 = list(z.index).index("Lower plain zone")
     c.text(
         idx_f11,
         g[idx_f11] - 11.5,
@@ -434,7 +434,7 @@ def build_figure() -> plt.Figure:
     )
 
     tick_labels = [
-        "Lake-plain\nzone" if idx == "F11" else ("Lower plain\nzone" if idx == "F12" else f"Zone {int(idx[1:])}")
+        "Lake-plain\nzone" if idx == "Lake-plain zone" else ("Lower plain\nzone" if idx == "Lower plain zone" else idx)
         for idx in z.index
     ]
     c.set_xticks(xs)

@@ -1,42 +1,34 @@
-# -*- coding: utf-8 -*-
-"""Export a clean 600-DPI Panel (a) whole-Yangtze disagreement map for v8 Figure 1(b),
+"""Export a clean 600-DPI Panel (a) whole-Yangtze disagreement map for Figure 1(b),
 with the Figure 5 dashed lower-basin inset box and '(b)' label removed.
 
-Strictly read-only on v5/v6/v7 directories; writes exclusively inside:
-  5_画图/20261220_v8八轮技术路线图更新/2_过程/f1_crops/
+Outputs are written under WAN_FIG_OUTPUT_DIR (default ./outputs/figures/crops/).
 """
 from __future__ import annotations
 
 import gc
+import os
 import pathlib
-import re
-import shutil
 import sys
 import types
 
 from PIL import Image
 
-SUB_ROOT = pathlib.Path(__file__).resolve().parent.parent
-CODE_DIR = SUB_ROOT / "3_代码与记录"
-CROP_DIR = SUB_ROOT / "2_过程" / "f1_crops"
-V5_CODE = SUB_ROOT.parent / "20261217_v5五轮视觉升级与轴标精修" / "3_代码与记录"
-V7_PNG = SUB_ROOT.parent / "20261220_v7七轮全套视觉升级与图注同步" / "5_结果" / "图" / "F5_yangtze_map.png"
+HERE = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(REPO_ROOT / "outputs" / "figures")))
+CROP_DIR = FIG_OUT / "crops"
+F5_SCRIPT = HERE / "fig_f5_yangtze_map.py"
+REF_F5_PNG = FIG_OUT / "png" / "F5_yangtze_map.png"
 
 
 def main() -> int:
     CROP_DIR.mkdir(parents=True, exist_ok=True)
-    # Ensure fig_style_v4.py is present locally so no external write occurs
-    if not (CODE_DIR / "fig_style_v4.py").exists():
-        shutil.copy2(
-            SUB_ROOT.parent / "20261220_v7七轮全套视觉升级与图注同步" / "3_代码与记录" / "fig_style_v4.py",
-            CODE_DIR / "fig_style_v4.py",
-        )
-    if str(CODE_DIR) not in sys.path:
-        sys.path.insert(0, str(CODE_DIR))
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
 
-    src = (V5_CODE / "fig_f5_yangtze_map_v5.py").read_text(encoding="utf-8")
+    src = F5_SCRIPT.read_text(encoding="utf-8")
 
-    # Strip ONLY the dashed inset box & '(b)' text inside Panel (a) (lines 305-324)
+    # Strip ONLY the dashed inset box & '(b)' text inside Panel (a)
     old_block = """            ax.plot(
                 [zx0, zx1, zx1, zx0, zx0],
                 [zy0, zy0, zy1, zy1, zy0],
@@ -57,12 +49,12 @@ def main() -> int:
                 bbox=text_halo(alpha=0.88, pad=0.7),
                 zorder=6.5,
             )"""
-    assert src.count(old_block) == 1, f"Expected exact 1 inset-box block in fig_f5_yangtze_map_v5.py, got {src.count(old_block)}"
+    assert src.count(old_block) == 1, f"Expected exact 1 inset-box block in {F5_SCRIPT.name}, got {src.count(old_block)}"
     clean_src = src.replace(old_block, "            pass  # Clean F5(a) for Figure 1(b): no dashed inset box or '(b)'", 1)
 
     mod = types.ModuleType("fig_f5_clean_dyn")
-    mod.__file__ = str(CODE_DIR / "export_clean_f5a_for_f1.py")
-    exec(compile(clean_src, str(V5_CODE / "fig_f5_yangtze_map_v5.py"), "exec"), mod.__dict__)
+    mod.__file__ = str(HERE / "fig_f1_export_clean_f5a.py")
+    exec(compile(clean_src, str(F5_SCRIPT), "exec"), mod.__dict__)
 
     fig = mod.build_figure()
     full_tmp = CROP_DIR / "f5_full_clean_600dpi.png"
@@ -70,14 +62,15 @@ def main() -> int:
     mod.plt.close(fig)
     gc.collect()
 
-    im_ref = Image.open(V7_PNG)
     im_clean = Image.open(full_tmp).convert("RGB")
-    print(f"[CLEAN F5a] Ref v7 F5 size={im_ref.size}, Clean full size={im_clean.size}")
-    assert abs(im_clean.width - im_ref.width) <= 4 and abs(im_clean.height - im_ref.height) <= 4, (
-        f"Unexpected size drift: clean={im_clean.size} vs ref={im_ref.size}"
-    )
+    if REF_F5_PNG.is_file():
+        im_ref = Image.open(REF_F5_PNG)
+        print(f"[CLEAN F5a] Ref F5 size={im_ref.size}, Clean full size={im_clean.size}")
+        assert abs(im_clean.width - im_ref.width) <= 4 and abs(im_clean.height - im_ref.height) <= 4, (
+            f"Unexpected size drift: clean={im_clean.size} vs ref={im_ref.size}"
+        )
 
-    # Exact interior crop of Panel (a) matching v3.1.3 (zero lat/lon ticks, zero outer border, zero downsampling)
+    # Exact interior crop of Panel (a) (zero lat/lon ticks, zero outer border, zero downsampling)
     crop_box = (228, 139, 2827, 1375)
     f5a_clean = im_clean.crop(crop_box)
     out_crop = CROP_DIR / "f5a_clean_600dpi.png"

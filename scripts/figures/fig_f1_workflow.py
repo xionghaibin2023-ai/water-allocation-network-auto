@@ -1,27 +1,26 @@
 # -*- coding: utf-8 -*-
-"""Build WRR v8 publication-grade Figure 1 (refined from sandbox v3.1.3-editorial-precision-vector).
+"""Build publication-grade Figure 1 (four-band workflow and evidence overview).
 
-All user-approved v8 refinements applied:
-  1. AGU/WRR official lowercase panel labels: matching-color bold '(a)', '(b)', '(c)', '(d)'
-     (eliminates uppercase square badges [A]-[D] and matches Figure 2-9 / Figure S1-S6 100%).
+Design specifications:
+  1. AGU/WRR official lowercase panel labels: matching-color bold '(a)', '(b)', '(c)', '(d)'.
   2. Clean F5(a) embedded in Panel (b) without Figure 5's dashed lower-basin inset box or '(b)'.
-  3. Zero downsampling on all 3 authentic 600-DPI raster crops (F2c, clean F5a, F3a -> 850-2,285 DPI).
+  3. Zero downsampling on all 3 authentic 600-DPI raster crops (F2c, clean F5a, F3a).
   4. Band (d): 'Accuracy Attribution and Physical Limits' (0 '&'), 'MERIT Hydro', and calibrated
      '0 / 50 / 100%' x-axis tick labels on both D1b and D2.
   5. Strict 0 rounded rects (rx="0" on all <rect> elements), explicit 180.00 x 133.65 mm SVG,
-     TrueType vector Figure1.pdf (0 Type3 fonts via headless Edge), 600-DPI F1_workflow.png
-     (dpi=(600, 600)), and synced single-format editable Figure1_editable.pptx (NO .drawio).
-  6. Dynamic upstream CSV verification (R2 34/36, 98.3%; R6b 28/28 gates, 26/28 +-2%, Core 12 / Ext 15 / YZ 1).
+     TrueType vector Figure1.pdf (0 Type3 fonts via headless Chromium/Edge), 600-DPI F1_workflow.png,
+     and synced editable Figure1_editable.pptx.
+  6. Dynamic upstream CSV verification (34/36 automated steps, 98.3%; 28/28 gates, 26/28 within +-2%).
 """
 from __future__ import annotations
-
-import os
 
 import base64
 import csv
 import io
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -30,8 +29,9 @@ import pymupdf as fitz
 from lxml import etree as LET
 from PIL import Image
 
-SUB_ROOT = pathlib.Path(__file__).resolve().parent.parent
-HELPERS = SUB_ROOT / "3_代码与记录" / "f1_helpers"
+HERE = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
+HELPERS = HERE / "f1_helpers"
 PATTERNS_USGS_PATH = HELPERS / "patterns_usgs.svg"
 sys.path.insert(0, str(HELPERS))
 
@@ -52,13 +52,13 @@ from export_roadmap_editable import (
 )
 from easyplot_composite_py import verify_locked_svg_integrity
 
-V7_FIG_DIR = SUB_ROOT.parent / "20261220_v7七轮全套视觉升级与图注同步" / "5_结果" / "图"
-CROP_DIR = SUB_ROOT / "2_过程" / "f1_crops"
-SLICE_DIR = SUB_ROOT / "2_过程" / "stage1_data_slices"
-BUILD_TMP = SUB_ROOT / "2_过程" / "f1_svg_build"
-OUT_PNG_DIR = SUB_ROOT / "5_结果" / "图"
-OUT_PDF_DIR = SUB_ROOT / "5_结果" / "投稿图件"
-VAL_ZOOM = SUB_ROOT / "4_验证" / "f1_v8_zoom_qa"
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(REPO_ROOT / "outputs" / "figures")))
+OUT_PNG_DIR = FIG_OUT / "png"
+OUT_PDF_DIR = FIG_OUT / "pdf"
+CROP_DIR = FIG_OUT / "crops"
+SLICE_DIR = FIG_OUT / "stage1_data_slices"
+BUILD_TMP = FIG_OUT / "f1_svg_build"
+VAL_ZOOM = FIG_OUT / "validation" / "f1_zoom_qa"
 
 SLICE_SVG = SLICE_DIR / "band_d_attribution.svg"
 SLICE_MANIFEST = SLICE_DIR / "band_d_attribution.manifest.json"
@@ -93,20 +93,21 @@ WHITE = "#FFFFFF"
 
 
 def verify_upstream_metrics() -> dict[str, str]:
-    """Read upstream R2 & R6b CSVs dynamically to assert every metric printed in Bands (b)-(c)."""
-    r2_steps = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R2_automation" / "manual_steps_inventory.csv"
-    r6b_tot = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R6b_28basins" / "basins_28_summary.csv"
-    with r2_steps.open("r", encoding="utf-8-sig") as f:
+    """Read upstream summary CSVs dynamically to assert every metric printed in Bands (b)-(c)."""
+    results_root = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results"))
+    steps_csv = results_root / "automation_sensitivity" / "manual_steps_inventory.csv"
+    basins_csv = results_root / "extension_15_basins" / "basins_28_summary.csv"
+    with steps_csv.open("r", encoding="utf-8-sig") as f:
         srows = list(csv.DictReader(f))
     n_tot = len(srows)
-    n_auto = sum(1 for r in srows if r["分类"].strip() != "只能保留为人工")
-    assert (n_auto, n_tot) == (34, 36), f"Unexpected R2 auto steps: {n_auto}/{n_tot}"
+    n_auto = sum(1 for r in srows if r["category"].strip() != "remain_manual")
+    assert (n_auto, n_tot) == (34, 36), f"Unexpected automated step count: {n_auto}/{n_tot}"
 
-    with r6b_tot.open("r", encoding="utf-8-sig") as f:
+    with basins_csv.open("r", encoding="utf-8-sig") as f:
         brows = list(csv.DictReader(f))
     n_basins = len(brows)
-    n_pass = sum(1 for r in brows if r["门槛全部通过"].strip().lower() == "true")
-    n_2pct = sum(1 for r in brows if 0.98 <= float(r["出口面积对照"]) <= 1.02)
+    n_pass = sum(1 for r in brows if r["all_gates_passed"].strip().lower() == "true")
+    n_2pct = sum(1 for r in brows if 0.98 <= float(r["outlet_area_ratio"]) <= 1.02)
     assert (n_basins, n_pass, n_2pct) == (28, 28, 26), (n_basins, n_pass, n_2pct)
     return {
         "same_base": f"Same-base: {n_auto}/{n_tot} · 98.3%",
@@ -122,17 +123,17 @@ def img_to_b64_png(im: Image.Image) -> str:
 
 def prepare_fullres_crops() -> tuple[tuple[str, int, int], tuple[str, int, int], tuple[str, int, int]]:
     """Zero-downsampling full-resolution 600-DPI authentic figure crops."""
-    # 1. F2(c) 60x30 diagonal share matrix from v7 600-DPI F2_yangtze_example.png (1073 x 1330 px -> ~2,285 DPI!)
-    im2 = Image.open(V7_FIG_DIR / "F2_yangtze_example.png").convert("RGB")
+    # 1. F2(c) diagonal share matrix from 600-DPI F2_yangtze_example.png
+    im2 = Image.open(OUT_PNG_DIR / "F2_yangtze_example.png").convert("RGB")
     f2c = im2.crop((2531, 2025, 3604, 3355))
 
-    # 2. Clean F5(a) whole-Yangtze map without dashed box / '(b)' (2599 x 1236 px -> ~850 DPI!)
+    # 2. Clean F5(a) whole-Yangtze map without dashed box / '(b)'
     f5a_path = CROP_DIR / "f5a_clean_600dpi.png"
-    assert f5a_path.is_file(), f"Missing clean F5(a) crop: {f5a_path} (run export_clean_f5a_for_f1.py first!)"
+    assert f5a_path.is_file(), f"Missing clean F5(a) crop: {f5a_path} (run fig_f1_export_clean_f5a.py first!)"
     f5a = Image.open(f5a_path).convert("RGB")
 
-    # 3. F3(a) global 28-basin map from v7 600-DPI F3_28basins.png (3999 x 1897 px -> ~1,120 DPI; GS(2025)0904 intact!)
-    im3 = Image.open(V7_FIG_DIR / "F3_28basins.png").convert("RGB")
+    # 3. F3(a) global 28-basin map from 600-DPI F3_28basins.png
+    im3 = Image.open(OUT_PNG_DIR / "F3_28basins.png").convert("RGB")
     f3a = im3.crop((317, 145, 4316, 2042))
 
     print(
@@ -224,7 +225,7 @@ def add_substep_header(
 def build_and_render() -> int:
     for d in (OUT_PNG_DIR, OUT_PDF_DIR, BUILD_TMP, VAL_ZOOM):
         d.mkdir(parents=True, exist_ok=True)
-    assert SLICE_SVG.is_file() and SLICE_MANIFEST.is_file(), "Run make_band_d_slice_v8.py first!"
+    assert SLICE_SVG.is_file() and SLICE_MANIFEST.is_file(), "Run fig_f1_make_band_d.py first!"
 
     metrics = verify_upstream_metrics()
     f2c_crop, f5_crop, f3_crop = prepare_fullres_crops()
@@ -598,9 +599,9 @@ def build_and_render() -> int:
     integrity2 = verify_locked_svg_integrity(SLICE_MANIFEST, svg_path, strict=False)
     assert integrity2["passed"], f"Gate E integrity after mm header failed: {integrity2}"
 
-    # Render pure TrueType vector Figure1.pdf (0 Type3) via headless Microsoft Edge
+    # Render pure TrueType vector Figure1.pdf (0 Type3) via headless Chromium/Edge
     pdf_path = OUT_PDF_DIR / "Figure1.pdf"
-    html_path = BUILD_TMP / "Figure1_v8_render.html"
+    html_path = BUILD_TMP / "Figure1_render.html"
     html_str = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 @page {{ size: {W_MM:.3f}mm {H_MM:.3f}mm; margin: 0; }}
 html, body {{ margin: 0; padding: 0; width: {W_MM:.3f}mm; height: {H_MM:.3f}mm; overflow: hidden; background: #FFFFFF; }}
@@ -608,6 +609,8 @@ svg {{ display: block; width: {W_MM:.3f}mm; height: {H_MM:.3f}mm; }}
 </style></head><body>{svg_xml_mm}</body></html>"""
     html_path.write_text(html_str, encoding="utf-8")
 
+    if not EDGE_EXE:
+        raise RuntimeError("Headless Chromium/Edge binary not found; set WAN_BROWSER_EXE.")
     res = subprocess.run(
         [EDGE_EXE, "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
         capture_output=True, text=True, timeout=60, check=True,
@@ -632,14 +635,14 @@ svg {{ display: block; width: {W_MM:.3f}mm; height: {H_MM:.3f}mm; }}
     # Render 300% targeted QA zoom crops directly from Figure1.pdf for visual inspection
     mat = fitz.Matrix(3.5, 3.5)
     W, H = pg.rect.width, pg.rect.height
-    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, 0, W, H * 0.34), alpha=False).save(str(VAL_ZOOM / "v8_F1_band_a_350pct.png"))
-    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, H * 0.32, W * 0.48, H * 0.74), alpha=False).save(str(VAL_ZOOM / "v8_F1_band_b_clean_350pct.png"))
-    pg.get_pixmap(matrix=mat, clip=fitz.Rect(W * 0.46, H * 0.32, W, H * 0.74), alpha=False).save(str(VAL_ZOOM / "v8_F1_band_c_350pct.png"))
-    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, H * 0.72, W, H), alpha=False).save(str(VAL_ZOOM / "v8_F1_band_d_350pct.png"))
+    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, 0, W, H * 0.34), alpha=False).save(str(VAL_ZOOM / "F1_band_a_350pct.png"))
+    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, H * 0.32, W * 0.48, H * 0.74), alpha=False).save(str(VAL_ZOOM / "F1_band_b_clean_350pct.png"))
+    pg.get_pixmap(matrix=mat, clip=fitz.Rect(W * 0.46, H * 0.32, W, H * 0.74), alpha=False).save(str(VAL_ZOOM / "F1_band_c_350pct.png"))
+    pg.get_pixmap(matrix=mat, clip=fitz.Rect(0, H * 0.72, W, H), alpha=False).save(str(VAL_ZOOM / "F1_band_d_350pct.png"))
     doc.close()
 
     print(
-        f"[OK] Built v8 Figure 1: {svg_path.name}, {pdf_path.name} ({w_mm:.2f} x {h_mm:.2f} mm, 0 Type3), "
+        f"[OK] Built Figure 1: {svg_path.name}, {pdf_path.name} ({w_mm:.2f} x {h_mm:.2f} mm, 0 Type3), "
         f"{png_path.name} ({im.size[0]}x{im.size[1]} px @ {DPI} DPI), {pptx_path.name}"
     )
     return 0

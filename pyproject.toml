@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rowas-auto"
-version = "1.0.1"
+version = "1.0.2"
 description = "Rule-based automated construction and multi-basin evaluation of water-allocation networks from global open data"
 readme = "README.md"
 license = "MIT"

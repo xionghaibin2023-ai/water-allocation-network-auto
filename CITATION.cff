@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "water-allocation-network-auto (rowas_auto): Rule-Based Automated Water-Allocation Network Construction"
 message: "If you use this software or workflow, please cite the accompanying Water Resources Research manuscript and this repository."
 type: software
-version: "1.0.1"
+version: "1.0.2"
 date-released: "2026-12-21"
 license: MIT
 repository-code: "https://github.com/xionghaibin2023-ai/water-allocation-network-auto"

@@ -5,7 +5,7 @@ Source code and evaluation suite accompanying the *Water Resources Research* man
 > Haibin Xiong, Yanfeng Di, Xiaoyu Guo, Liang Ren, Pengfei Lin, Jinjun You, Rongkang Yu, Danni Lin, and Ziyao Wang (2026). *Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data*. Submitted to *Water Resources Research* (AGU).
 
 - **Repository**: [https://github.com/xionghaibin2023-ai/water-allocation-network-auto](https://github.com/xionghaibin2023-ai/water-allocation-network-auto)
-- **Release**: `v1.0.1`
+- **Release**: `v1.0.2`
 - **License**: MIT License (code only; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md))
 
 ---
@@ -185,7 +185,7 @@ Pass `--overwrite` to atomically replace an existing `.gpkg` output file.
 
 ### 2. Audit Conservation and DAG Integrity Across All 27 Published Basins
 
-Verify DAG acyclicity, out-degree ≤ 1, four-way pixel conservation (`CELLS / total_cells == SHARE`, `max_share_dev < 1e-10`, and exact total valid-land-pixel closure against `audit.json`), zero ShareAlike leakage, HydroSHEDS Exhibit B clauses, and all 6 individual topological gates (`G1`, `G2`, `G3`, `G4`, `G6`, `G7`) across the published Zenodo Main Data Layer:
+Verify DAG acyclicity, out-degree ≤ 1, four-way pixel conservation (`CELLS / total_cells == SHARE`, `max_share_dev < 1e-10`, and exact total valid-land-pixel closure against `audit.json`), zero ShareAlike leakage, HydroSHEDS Exhibit B clauses, and all 6 consecutive topological gates (`G1`–`G6`) across the published Zenodo Main Data Layer:
 
 ```bash
 python scripts/evaluation/eval_conservation_audit.py --basins-dir /path/to/zenodo_main/basins_27 --min-basins 27
@@ -193,7 +193,7 @@ python scripts/evaluation/eval_conservation_audit.py --basins-dir /path/to/zenod
 
 ### 3. Run Offline Smoke and Hygiene Verification
 
-Run `tests/smoke_po_basin.py` to compile all tracked Python files in-memory, verify `rowas_auto` imports and `SHIFT_SEA_TO_ENDO = True`, audit repository hygiene (scanning tracked files including `.svg`), validate `configs/basins_28.csv`, and verify the Shapley decomposition module:
+Run `tests/smoke_po_basin.py` to compile all tracked Python files in-memory, run AST import-integrity checks, verify `rowas_auto` imports and `SHIFT_SEA_TO_ENDO = True`, audit full-repository English & path hygiene (scanning all tracked files including `.svg` for zero Chinese characters, zero hardcoded paths/secrets, zero internal run tokens, and zero non-consecutive legacy gate references), validate `configs/basins_28.csv`, and verify the Shapley decomposition module:
 
 ```bash
 python tests/smoke_po_basin.py
@@ -243,7 +243,7 @@ If you use this software or workflow, please cite the accompanying *Water Resour
   author  = {Xiong, Haibin and Di, Yanfeng and Guo, Xiaoyu and Ren, Liang and Lin, Pengfei and You, Jinjun and Yu, Rongkang and Lin, Danni and Wang, Ziyao},
   title   = {Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data},
   year    = {2026},
-  version = {1.0.1},
+  version = {1.0.2},
   url     = {https://github.com/xionghaibin2023-ai/water-allocation-network-auto},
   license = {MIT}
 }

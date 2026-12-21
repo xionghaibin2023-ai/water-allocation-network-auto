@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Stage-1 EasyPlot locked transparent 3-panel Matplotlib attribution band for WRR v8 Figure 1(d).
+"""Stage-1 EasyPlot locked transparent 3-panel Matplotlib attribution band for WRR Figure 1(d).
 
-Upgrades over sandbox v3.1.3:
-  1. Dynamic upstream CSV reading & pre-plot fidelity assertions directly from 2_计算验证 (R1/R6a/R6b/R6c).
-  2. Expands 'MERIT' -> 'MERIT Hydro' on D2 y-axis (unambiguous against MERIT-IHU in Table 1/3).
-  3. Adds calibrated '0 / 50 / 100%' x-axis tick labels on BOTH D1b (297 units) and D2 (1,173 core: Shapley),
-     with adjusted vertical geometry ensuring generous whitespace above the Snapping / Grid legend.
-  4. Uses vendored local helper `3_代码与记录/f1_helpers/easyplot_composite_py.py` (100% self-contained).
+Features:
+  1. Dynamic upstream CSV reading & pre-plot fidelity assertions from WAN_RESULTS_ROOT.
+  2. Uses 'MERIT Hydro' on D2 y-axis (unambiguous against MERIT-IHU in Tables 1 and 3).
+  3. Calibrated '0 / 50 / 100%' x-axis tick labels on BOTH D1b (297 units) and D2 (1,173 core: Shapley),
+     with adjusted vertical geometry ensuring whitespace above the Snapping / Grid legend.
+  4. Uses vendored local helper `f1_helpers/easyplot_composite_py.py` (100% self-contained).
 """
 from __future__ import annotations
 
@@ -21,9 +21,11 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse, Polygon, Rectangle
 import numpy as np
 
-SUB_ROOT = pathlib.Path(__file__).resolve().parent.parent
-HELPERS = SUB_ROOT / "3_代码与记录" / "f1_helpers"
-OUT_DIR = SUB_ROOT / "2_过程" / "stage1_data_slices"
+HERE = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
+HELPERS = HERE / "f1_helpers"
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(REPO_ROOT / "outputs" / "figures")))
+OUT_DIR = FIG_OUT / "stage1_data_slices"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(HELPERS))
 
@@ -32,26 +34,27 @@ from easyplot_composite_py import export_svg_data_panel, normalize_chem_label
 # ---------------------------------------------------------------------------
 # 1. Dynamic Upstream CSV Reading & Pre-Plot Fidelity Assertions
 # ---------------------------------------------------------------------------
-R1_ERR = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R1_yangtze_snapping" / "error_decomposition.csv"
-R6C_MAP = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R6c_mapping" / "mapping_summary.csv"
-R6A_HOLD = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R6a_benchmarks" / "holdout_four_products.csv"
-R6B_TYP = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results")) / "R6b_28basins" / "basin_landscape_summary.csv"
+RESULTS_ROOT = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results"))
+YZ_ERR_CSV = RESULTS_ROOT / "yangtze_benchmark" / "yangtze_error_decomposition.csv"
+MAP_SUM_CSV = RESULTS_ROOT / "yangtze_mapping_comparison" / "mapping_summary.csv"
+HOLD_PROD_CSV = RESULTS_ROOT / "holdout_hydrography_benchmarks" / "holdout_four_products.csv"
+BASIN_TYP_CSV = RESULTS_ROOT / "extension_15_basins" / "basin_landscape_summary.csv"
 
-with R1_ERR.open("r", encoding="utf-8-sig") as f:
-    _r1 = {r["范围"].strip(): r for r in csv.DictReader(f)}["全流域"]
-N_TOTAL_EDGES = int(_r1["普通边数"])
-N_AGREE = int(_r1["全球版一致数"])
-N_SNAP = int(_r1["可由吸附消除数"])
-N_STRUCT = int(_r1["紧上限下仍不一致数"])
+with YZ_ERR_CSV.open("r", encoding="utf-8-sig") as f:
+    _yz_err = {r["scope"].strip(): r for r in csv.DictReader(f)}["Whole basin"]
+N_TOTAL_EDGES = int(_yz_err["regular_edges"])
+N_AGREE = int(_yz_err["global_agree"])
+N_SNAP = int(_yz_err["snapping_eliminable"])
+N_STRUCT = int(_yz_err["structural_residual"])
 P_ADOPT = N_AGREE / N_TOTAL_EDGES * 100.0
 assert (N_TOTAL_EDGES, N_AGREE, N_SNAP, N_STRUCT) == (414, 339, 51, 24)
 assert abs(P_ADOPT - 81.884) < 0.05
 
-with R6C_MAP.open("r", encoding="utf-8-sig") as f:
-    _r6c = {r["口径标签"].strip(): r for r in csv.DictReader(f) if r["范围"].strip() == "全流域"}
-P_FIRST = float(_r6c["first_r1000"]["主份额一致率"]) * 100.0
-P_BEST16 = float(_r6c["orig_t1000_k10000_r1000"]["主份额一致率"]) * 100.0
-P_LEAST = float(_r6c["orig_t10000_k10000_r1000"]["主份额一致率"]) * 100.0
+with MAP_SUM_CSV.open("r", encoding="utf-8-sig") as f:
+    _map_sum = {r["scheme_label"].strip(): r for r in csv.DictReader(f) if r["scope"].strip() == "Whole basin"}
+P_FIRST = float(_map_sum["first_r1000"]["dominant_share_agreement"]) * 100.0
+P_BEST16 = float(_map_sum["orig_t1000_k10000_r1000"]["dominant_share_agreement"]) * 100.0
+P_LEAST = float(_map_sum["orig_t10000_k10000_r1000"]["dominant_share_agreement"]) * 100.0
 assert abs(P_FIRST - 73.7) < 0.1 and abs(P_BEST16 - 57.2) < 0.1 and abs(P_LEAST - 39.7) < 0.1
 
 UNIT_ROWS = [
@@ -60,15 +63,15 @@ UNIT_ROWS = [
     {"label": "Least-cost", "val": round(P_LEAST, 1)},
 ]
 
-with R6A_HOLD.open("r", encoding="utf-8-sig") as f:
-    _r6a = list(csv.DictReader(f))
+with HOLD_PROD_CSV.open("r", encoding="utf-8-sig") as f:
+    _hold_rows = list(csv.DictReader(f))
 _pct10 = {
-    r["口径"].strip(): float(r["≤10%比例"]) * 100.0
-    for r in _r6a
-    if r["范围层级"].strip() == "全体" and r["范围"].strip() == "全部" and r["站数"].strip() == "1173"
+    r["scheme"].strip(): float(r["share_le10"]) * 100.0
+    for r in _hold_rows
+    if r["scope_level"].strip() == "overall" and r["scope"].strip() == "all" and r["gauge_count"].strip() == "1173"
 }
-_f00, _f01_hs, _f01_me = _pct10["R3_NEAREST"], _pct10["HS_NEAREST"], _pct10["MERIT_NEAREST"]
-_f10, _f11_hs, _f11_me = _pct10["R3_GUIDED"], _pct10["HS_GUIDED"], _pct10["MERIT_GUIDED"]
+_f00, _f01_hs, _f01_me = _pct10["THIS_NEAREST"], _pct10["HS_NEAREST"], _pct10["MERIT_NEAREST"]
+_f10, _f11_hs, _f11_me = _pct10["THIS_GUIDED"], _pct10["HS_GUIDED"], _pct10["MERIT_GUIDED"]
 SH_ME_SNAP = 100.0 * 0.5 * ((_f10 - _f00) + (_f11_me - _f01_me)) / (_f11_me - _f00)
 SH_HS_SNAP = 100.0 * 0.5 * ((_f10 - _f00) + (_f11_hs - _f01_hs)) / (_f11_hs - _f00)
 SHAPLEY_MERIT = (round(SH_ME_SNAP, 1), round(100.0 - SH_ME_SNAP, 1))
@@ -76,9 +79,9 @@ SHAPLEY_HS = (round(SH_HS_SNAP, 1), round(100.0 - SH_HS_SNAP, 1))
 assert abs(SHAPLEY_MERIT[0] - 73.1) < 0.15 and abs(SHAPLEY_HS[0] - 82.9) < 0.15
 
 _scale = {
-    r["范围"].strip(): float(r["≤10%比例"]) * 100.0
-    for r in _r6a
-    if r["口径"].strip() == "R3_NEAREST" and r["范围层级"].strip() != "分层"
+    r["scope"].strip(): float(r["share_le10"]) * 100.0
+    for r in _hold_rows
+    if r["scheme"].strip() == "THIS_NEAREST" and r["scope_level"].strip() != "stratum"
 }
 SCALE_TIERS = [
     ("<100", round(_scale["<100"], 1)),
@@ -88,10 +91,10 @@ SCALE_TIERS = [
 ]
 assert abs(SCALE_TIERS[0][1] - 29.8) < 0.1 and abs(SCALE_TIERS[3][1] - 84.0) < 0.1
 
-with R6B_TYP.open("r", encoding="utf-8-sig") as f:
-    _ty28 = {r["类型"].strip(): r for r in csv.DictReader(f) if r["范围"].strip() == "28流域"}
-ALL_BASELINE = round(float(_ty28["全部"]["留出≤10%占比"]) * 100.0, 1)
-DELTA_PCT = round(float(_ty28["灌渠三角洲(三角洲且平原运河)"]["留出≤10%占比"]) * 100.0, 1)
+with BASIN_TYP_CSV.open("r", encoding="utf-8-sig") as f:
+    _ty28 = {r["landscape_type"].strip(): r for r in csv.DictReader(f) if r["scope"].strip() == "28_basins"}
+ALL_BASELINE = round(float(_ty28["All"]["holdout_share_le10"]) * 100.0, 1)
+DELTA_PCT = round(float(_ty28["Irrigated delta"]["holdout_share_le10"]) * 100.0, 1)
 assert abs(ALL_BASELINE - 70.1) < 0.1 and abs(DELTA_PCT - 65.5) < 0.1
 
 # ---------------------------------------------------------------------------

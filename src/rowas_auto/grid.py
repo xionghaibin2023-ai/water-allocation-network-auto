@@ -1,31 +1,34 @@
-# -*- coding: utf-8 -*-
-"""D8 栅格基础操作：节点吸附、聚簇、逐格追踪。
+"""Core D8 raster primitives: node snapping, same-cell clustering, and step-by-step tracing.
 
-算法口径复刻 S16 `02_吸附追踪.py` 与管线 `01_四档T2T3重算.py`：
-- 吸附：以原始像元为中心，半径 R 圆内取合法指针且 acc ≥ 门槛的像元，排序键 (-acc, dist, row, col)；
-- 聚簇：同一吸附像元的节点合为一簇，簇代表按身份优先级（水库 > 人为断面 > 自然断面）再按 UID；
-- 追踪：沿 Whitebox 原生 D8 指针逐格下行，遇其他簇停止；无效指针处按是否邻海判 SEA_TERMINAL / D8_SINK。
-本模块不含任何流域名、节点名或坐标常量。
+Conventions:
+  - Snapping: select valid D8 pointer cells with accumulation >= threshold inside radius R,
+    ordered by (-acc, dist, row, col).
+  - Clustering: nodes sharing one snapped cell form a cluster whose representative follows
+    type priority (RESERVOIR > ARTIFICIAL_SECTION > NATURAL_SECTION) then NODE_UID.
+  - Tracing: follow native Whitebox D8 pointers (esri_pntr=False) until hitting another cluster
+    or an invalid pointer (classified as SEA_TERMINAL if adjacent to ocean/sink mask, else D8_SINK).
 """
 from __future__ import annotations
 
 import numpy as np
 from scipy import ndimage
 
-# Whitebox 原生编码（esri_pntr=False）
+# Whitebox native D8 pointer encoding (esri_pntr=False)
 D8_OFFSET = {1: (-1, 1), 2: (0, 1), 4: (1, 1), 8: (1, 0), 16: (1, -1), 32: (0, -1), 64: (-1, -1), 128: (-1, 0)}
 VALID_CODES = np.array(list(D8_OFFSET), dtype=np.int16)
 CLUSTER_PRIORITY = {"RESERVOIR": 0, "ARTIFICIAL_SECTION": 1, "NATURAL_SECTION": 2}
 
 
 def valid_pointer(ptr: np.ndarray) -> np.ndarray:
+    """Return boolean mask of cells holding a valid Whitebox D8 flow pointer."""
     return np.isin(ptr, VALID_CODES)
 
 
 def snap_one(ptr, acc, row0, col0, radius_m, cell_m, min_acc, extra_half=0):
-    """返回 (row, col, acc, dist_m) 或 None。
+    """Snap a single point to the highest-accumulation valid D8 cell within radius_m.
 
-    窗口半宽 = int(R/cell) + extra_half：S16 的 T1 吸附取 extra_half=0，T2/T3 取 1（两处原实现不同，照搬）。
+    Returns (row, col, acc, dist_m) or None if no valid candidate exists.
+    Window half-width is int(radius_m / cell_m) + extra_half (0 for Tier-1, 1 for Tier-2/3).
     """
     n_rows, n_cols = ptr.shape
     rad = int(radius_m / cell_m) + extra_half
@@ -50,7 +53,20 @@ def snap_one(ptr, acc, row0, col0, radius_m, cell_m, min_acc, extra_half=0):
 
 
 def build_clusters(snapped: dict[str, tuple[int, int]], node_type: dict[str, str]):
-    """snapped: uid -> (row, col)。返回 (cell->rep_uid, uid->cell, rep->members)。"""
+    """Group snapped nodes sharing the same cell.
+
+    Parameters
+    ----------
+    snapped : dict[str, tuple[int, int]]
+        Mapping from NODE_UID to (row, col).
+    node_type : dict[str, str]
+        Mapping from NODE_UID to node type.
+
+    Returns
+    -------
+    tuple[dict[tuple[int, int], str], dict[str, list[str]]]
+        (cell -> representative NODE_UID, representative NODE_UID -> list of member NODE_UIDs).
+    """
     order = sorted(snapped, key=lambda u: (CLUSTER_PRIORITY.get(node_type[u], 9), u))
     rep_of_cell: dict[tuple[int, int], str] = {}
     members: dict[str, list[str]] = {}
@@ -64,7 +80,7 @@ def build_clusters(snapped: dict[str, tuple[int, int]], node_type: dict[str, str
 
 
 class Tracer:
-    """逐格 D8 追踪器（终止语义同 S16 01 号）。"""
+    """Step-by-step D8 downstream tracer across a conditioned pointer grid."""
 
     def __init__(self, ptr, acc, ocean):
         self.ptr, self.acc, self.ocean = ptr, acc, ocean
@@ -72,7 +88,11 @@ class Tracer:
         self.n_rows, self.n_cols = ptr.shape
 
     def trace(self, r, c, rep_of_cell, self_uid, max_steps, ocean_stop=False):
-        """ocean_stop=True 复刻底座吸附追踪（02 号）：进入海面像元即判 SEA_TERMINAL。"""
+        """Trace downstream from (r, c) until hitting another cluster or terminal condition.
+
+        When ocean_stop=True, stepping into an ocean/terminal mask cell terminates immediately
+        with status SEA_TERMINAL.
+        """
         ptr, ocean = self.ptr, self.ocean
         seen = set()
         for step in range(1, max_steps + 1):
@@ -98,7 +118,7 @@ class Tracer:
 
 
 def path_cells(ptr, r, c, max_steps):
-    """返回从 (r,c) 起沿 D8 的像元序列（含起点）。"""
+    """Return the sequence of (row, col) cells traced along D8 pointers starting at (r, c)."""
     n_rows, n_cols = ptr.shape
     out = [(r, c)]
     for _ in range(max_steps):

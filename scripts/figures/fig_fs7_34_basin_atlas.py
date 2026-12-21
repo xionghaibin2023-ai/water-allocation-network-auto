@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""FS7–FS34: 28 individual study-basin configuration network atlas (Round-5 Scheme A).
+"""FS7–FS34: 28 individual study-basin configuration network atlas (Scheme A).
 
 100% unified 1:1 with Figure 2(a) Scheme A cartographic aesthetic:
   - Soft warm-ivory multi-directional DEM hillshade (#ECEAE4 -> #FAF9F6 -> #FFFFFF) read from
@@ -18,8 +18,8 @@
     all text >= 6.5 pt, width <= 190.5 mm, sequential memory-safe rendering.
 
 Run:
-  python -I -X utf8 fig_fs_basin_v5.py            # all 28 basins (FS7-FS34)
-  python -I -X utf8 fig_fs_basin_v5.py 1 6 8 28   # selected basin numbers
+  python -I -X utf8 fig_fs7_34_basin_atlas.py            # all 28 basins (FS7-FS34)
+  python -I -X utf8 fig_fs7_34_basin_atlas.py 1 6 8 28   # selected basin numbers
 """
 from __future__ import annotations
 
@@ -46,17 +46,16 @@ from fig_style_v4 import (
     C_TXT,
     C_UNIT,
     C_UNIT_EDGE,
-    D2,
     DPI,
     ENTITY_LOCKS,
     FS_MIN,
     MAX_WIDTH_MM,
     OUT,
-    P,
     PDF_OUT,
     PREV,
-    R3,
-    R6B,
+    RES_CORE12,
+    RES_EXT15,
+    RES_PUBLIC,
     STYLE_MODE,
     VAL_DIR,
     basin_dem_path,
@@ -126,8 +125,8 @@ for _k in ("reservoir", "zone_outlet", "river", "spill_edge", "unit_fill", "unit
 C_MAP_FRAME = "#AEB7C0"
 
 ORIG_WORK = pathlib.Path(os.environ.get("WAN_ATLAS_WORK", "./data/atlas_work"))
-BASIN_INDEX_CSV = ORIG_WORK / "流域编号对照.csv"
-BASIN_TABLE_CSV = R6B / "5_结果" / "28流域并列总表.csv"
+BASIN_INDEX_CSV = ORIG_WORK / "basin_index.csv"
+BASIN_TABLE_CSV = RES_EXT15 / "results" / "basins_28_summary.csv"
 COUNTS_CHECK_CSV = VAL_DIR / "atlas_28_counts_check.csv"
 
 REGION: dict[str, list[str]] = {
@@ -169,23 +168,21 @@ def rss_mb() -> float:
 
 
 def basin_paths(row: pd.Series) -> tuple[pathlib.Path, pathlib.Path]:
-    nm = str(row["流域"])
-    grp = str(row["组"])
-    if grp == "核心":
-        return R3 / "5_结果" / "网络_主数据层" / nm, R3 / "2_工作数据" / nm / "units.gpkg"
-    if grp == "扩展":
-        return R6B / "5_结果" / "网络_主数据层" / nm, R6B / "2_工作数据" / nm / "units.gpkg"
-    return R6B / "2_工作数据" / "_回归R3" / "长江" / "HR_main", R3 / "2_工作数据" / "长江" / "units.gpkg"
+    slug = str(row["basin_slug"])
+    grp = str(row["group"])
+    if grp == "Core":
+        return RES_CORE12 / "results" / "network_main_layer" / slug, RES_CORE12 / "work" / slug / "units.gpkg"
+    if grp == "Extension":
+        return RES_EXT15 / "results" / "network_main_layer" / slug, RES_EXT15 / "work" / slug / "units.gpkg"
+    return RES_EXT15 / "work" / "yangtze_regression" / "HR_main", RES_CORE12 / "work" / slug / "units.gpkg"
 
 
 def read_hyriv(reg: str, bbox: tuple[float, float, float, float], minord: int) -> gpd.GeoDataFrame:
-    if reg == "as":
-        src = (
-            P / "数据-公开数据集获取与登记" / "2_数据下载" / "HydroSHEDS"
-            / "HydroRIVERS_v10_as_shp" / "HydroRIVERS_v10_as.shp"
-        ).as_posix()
+    shp_dir = RES_PUBLIC / "hydrorivers" / f"HydroRIVERS_v10_{reg}_shp" / f"HydroRIVERS_v10_{reg}.shp"
+    if shp_dir.exists():
+        src = shp_dir.as_posix()
     else:
-        zpath = (D2 / "2_数据下载" / "HydroRIVERS" / f"HydroRIVERS_v10_{reg}_shp.zip").as_posix()
+        zpath = (RES_PUBLIC / "hydrorivers" / f"HydroRIVERS_v10_{reg}_shp.zip").as_posix()
         src = f"/vsizip/{zpath}/HydroRIVERS_v10_{reg}_shp/HydroRIVERS_v10_{reg}.shp"
     return gpd.read_file(src, bbox=bbox, where=f"ORD_STRA >= {minord}", engine="pyogrio")
 
@@ -359,22 +356,22 @@ def render_basin(no: int, num_df: pd.DataFrame, bt_df: pd.DataFrame) -> dict:
     t0 = time.perf_counter()
     row = num_df.loc[no]
     en = str(row["en"])
-    cn = str(row["流域"])
-    grp = str(row["组"])
+    slug = str(row["basin_slug"])
+    grp = str(row["group"])
     net_dir, units_file = basin_paths(row)
-    dem_p = basin_dem_path(cn, grp)
+    dem_p = basin_dem_path(slug, grp)
 
     nodes = gpd.read_file(net_dir / "nodes.gpkg")
-    dag = rd(net_dir / "弃水DAG.csv")
+    dag = rd(net_dir / "spill_dag.csv")
     un = gpd.read_file(units_file, layer="units")
 
-    b = bt_df.loc[cn]
+    b = bt_df.loc[slug]
     n_units = len(un)
     n_nodes = len(nodes)
-    assert n_units == int(b["单元数"]), (en, n_units, int(b["单元数"]))
-    assert n_nodes == int(b["主数据层保留节点数"]), (en, n_nodes, int(b["主数据层保留节点数"]))
+    assert n_units == int(b["unit_count"]), (en, n_units, int(b["unit_count"]))
+    assert n_nodes == int(b["retained_node_count"]), (en, n_nodes, int(b["retained_node_count"]))
 
-    area_km2 = float(b["流域面积km2"])
+    area_km2 = float(b["basin_area_km2"])
     minord = 4 if area_km2 < 3e5 else (5 if area_km2 < 1e6 else 6)
 
     lon0, lat0, lon1, lat1 = un.total_bounds
@@ -555,7 +552,7 @@ def render_basin(no: int, num_df: pd.DataFrame, bt_df: pd.DataFrame) -> dict:
         png_h_mm = round(im.height / DPI * 25.4, 2)
     assert png_w_mm <= MAX_WIDTH_MM
 
-    # Strict memory release after every basin (Global Rule 0.3)
+    # Strict memory release after every basin
     plt.close(fig)
     del hs_img, unp, rvp, npj, un, nodes, dag, mask, segs, res, sec, oth, node_pts, fig, ax
     gc.collect()
@@ -565,7 +562,7 @@ def render_basin(no: int, num_df: pd.DataFrame, bt_df: pd.DataFrame) -> dict:
     assert mem_now < 20480.0, f"Memory ceiling exceeded: {mem_now:.1f} MB"
     rec = dict(
         no=no, fig_id=f"FS{no + 6}", pdf_name=f"{pdf_name}.pdf", stem=stem,
-        basin_en=en, basin_cn=cn, group=grp, area_km2=round(area_km2, 1),
+        basin_en=en, basin_slug=slug, group=grp, area_km2=round(area_km2, 1),
         units=n_units, nodes=n_nodes, reservoirs=n_res, zone_outlets=n_sec,
         spill_edges_node_to_node=n_edges, edges_to_sea_or_terminal_sink=n_sea,
         strahler_min=minord, river_segments=n_riv, node_tier=ntier, edge_tier=etier,
@@ -582,7 +579,7 @@ def render_basin(no: int, num_df: pd.DataFrame, bt_df: pd.DataFrame) -> dict:
 def main() -> None:
     assert fig_style_v4.STYLE_MODE == "scheme_a_v4"
     num_df = rd(BASIN_INDEX_CSV).set_index("no")
-    bt_df = rd(BASIN_TABLE_CSV).set_index("流域")
+    bt_df = rd(BASIN_TABLE_CSV).set_index("basin_slug")
     assert len(num_df) == 28
 
     todo = [int(a) for a in sys.argv[1:]] or list(range(1, 29))

@@ -1,6 +1,6 @@
 """Audit derived basin networks for DAG acyclicity, out-degree <= 1, four-way pixel conservation
-(1:1 unit coverage, allowed KIND set, CELLS/total_cells == SHARE, sum == 1), 6/6 individual gates,
-zero ShareAlike leakage, and verbatim HydroSHEDS Exhibit B attribution.
+(1:1 unit coverage, allowed KIND set, CELLS/total_cells == SHARE, sum == 1), 6/6 individual gates
+(G1-G6), zero ShareAlike leakage, and verbatim HydroSHEDS Exhibit B attribution.
 
 Usage:
   python scripts/evaluation/eval_conservation_audit.py --basins-dir <path/to/basins_27> [--min-basins 27]
@@ -17,7 +17,7 @@ import pandas as pd
 
 ALLOWED_KINDS = {"NODE", "SEA", "ENDO", "SINK"}
 ALLOWED_TERMINALS = {"__SEA__", "__ENDO__", "__SINK__"}
-REQUIRED_GATES = ("G1", "G2", "G3", "G4", "G6", "G7")
+REQUIRED_GATES = ("G1", "G2", "G3", "G4", "G5", "G6")
 EXHIBIT_B_CLAUSES = (
     "incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc. (2006-2022) and has been used herein under license.",
     "therefore gives no warranty regarding its accuracy, completeness, currency or suitability for any particular purpose.",
@@ -70,23 +70,31 @@ def audit_basin(basin_dir: Path, share_tol: float = 1e-10) -> dict:
     extra_units_in_shares = len(sh_codes - uc_codes)
     kinds = set(sh["KIND"].astype(str).unique().tolist())
     invalid_kinds = sorted(kinds - ALLOWED_KINDS)
-    non_positive_cells = int((sh["CELLS"] <= 0).sum())
+    cells_num = pd.to_numeric(sh["CELLS"], errors="coerce")
+    share_num = pd.to_numeric(sh["SHARE"], errors="coerce")
+    non_numeric_rows = int((cells_num.isna() | share_num.isna()).sum())
+    non_positive_cells = int((cells_num.fillna(-1) <= 0).sum())
 
-    unit_cells = sh.groupby("UNIT_ID")["CELLS"].transform("sum")
-    max_cell_share_mismatch = float(np.max(np.abs((sh["CELLS"] / unit_cells) - sh["SHARE"]))) if len(sh) else 1.0
-    unit_sums = sh.groupby("UNIT_ID")["SHARE"].sum()
-    max_share_dev = float(np.max(np.abs(unit_sums - 1.0))) if len(unit_sums) else 1.0
-    total_cells = int(sh["CELLS"].sum())
+    if len(sh) and non_numeric_rows == 0 and non_positive_cells == 0:
+        unit_cells = cells_num.groupby(sh["UNIT_ID"]).transform("sum")
+        max_cell_share_mismatch = float(np.max(np.abs((cells_num / unit_cells) - share_num)))
+        unit_sums = share_num.groupby(sh["UNIT_ID"]).sum()
+        max_share_dev = float(np.max(np.abs(unit_sums - 1.0))) if len(unit_sums) else 1.0
+        total_cells = int(cells_num.sum())
+    else:
+        max_cell_share_mismatch = 1.0
+        max_share_dev = 1.0
+        total_cells = int(cells_num.fillna(0).sum())
 
     # 4. Full HydroSHEDS Exhibit B verbatim clause check
     lic_flat = " ".join(lic_txt.read_text(encoding="utf-8").split())
     has_exhibit_b = all(clause in lic_flat for clause in EXHIBIT_B_CLAUSES)
 
-    # 5. Topological gates (explicit 6/6 REQUIRED_GATES) & exact pixel-total identity against audit.json
+    # 5. Topological gates (explicit 6/6 G1-G6) & exact pixel-total identity against audit.json
     aud = json.loads(audit_json.read_text(encoding="utf-8"))
-    cons = aud.get("河网守恒") or aud.get("conservation") or {}
-    aud_valid_pixels = cons.get("总有效像元", cons.get("total_valid_pixels"))
-    aud_unresolved = cons.get("未解析像元", cons.get("unresolved_pixels"))
+    cons = aud.get("conservation") or {}
+    aud_valid_pixels = cons.get("total_valid_pixels")
+    aud_unresolved = cons.get("unresolved_pixels")
     pixel_total_matches_audit = (
         (aud_valid_pixels is not None)
         and (aud_unresolved is not None)
@@ -94,9 +102,9 @@ def audit_basin(basin_dir: Path, share_tol: float = 1e-10) -> dict:
         and (int(aud_unresolved) == 0)
     )
 
-    gates = aud.get("硬门槛") or aud.get("gates") or {}
-    gates_passed = bool(gates.get("全部通过", gates.get("all_passed", False)))
-    per_gate = gates.get("各项通过") or gates.get("per_gate") or {}
+    gates = aud.get("gates") or {}
+    gates_passed = bool(gates.get("all_passed", False))
+    per_gate = gates.get("per_gate") or {}
     missing_or_failed_gates = [
         g for g in REQUIRED_GATES if not (isinstance(per_gate, dict) and per_gate.get(g) is True)
     ]
@@ -111,6 +119,7 @@ def audit_basin(basin_dir: Path, share_tol: float = 1e-10) -> dict:
         and extra_units_in_shares == 0
         and pixel_total_matches_audit
         and len(invalid_kinds) == 0
+        and non_numeric_rows == 0
         and non_positive_cells == 0
         and max_cell_share_mismatch < share_tol
         and max_share_dev < share_tol
@@ -154,7 +163,7 @@ def main() -> None:
         raise FileNotFoundError(f"Basins directory not found: {args.basins_dir}")
     dirs = sorted(
         p for p in args.basins_dir.iterdir()
-        if p.is_dir() and not p.name.startswith(".") and p.name != "__MACOSX"
+        if p.is_dir() and not p.name.startswith(".") and p.name not in {"__MACOSX", "__pycache__"}
     )
     if len(dirs) < args.min_basins:
         raise ValueError(f"Expected at least {args.min_basins} basin directories under {args.basins_dir}, found {len(dirs)}")

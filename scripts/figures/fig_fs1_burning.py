@@ -1,19 +1,18 @@
 # -*- coding: utf-8 -*-
-"""FS1 Tier-B redraw: Burning-scheme sensitivity across 7 basins & Yangtze 6-arm hard-gate verification.
+"""FS1: Burning-scheme sensitivity across 7 basins and Yangtze 6-arm hard-gate verification.
 
-Key upgrades over v6 (`20261217_v6`):
-  1. Eliminates vertical marker crowding/overlap in Panel (a) columns 1 & 2 (Po, Krishna, Limpopo,
-     Rhine, Mean) by expanding Panel (a) row pitch (canvas H=6.56 in vs 6.22 in), widening 4-scheme
-     vertical dodge (`dy = [-0.275, -0.092, +0.092, +0.275]`, +26% center-to-center spacing), and
-     refining marker radii (`s = 19–24`) so all 4 tied schemes show clean daylight between symbols.
-  2. Upgrades full figure palette to luminous Scheme A (eliminating murky brick-red #8E2420 and
-     dark muddy brown #9A5012):
+Layout and palette:
+  1. Expanded Panel (a) row pitch (canvas H=6.56 in) with widened 4-scheme vertical dodge
+     (`dy = [-0.275, -0.092, +0.092, +0.275]`) and marker radii (`s = 19-24`) so tied
+     schemes remain visually separated.
+  2. Unified Scheme A palette:
        - Graded 20/6 m / PASS:      #1E756B emerald-teal (card bg #EAF5F3)
        - Uniform deep (20/20 m):    #1B4965 deep ocean blue
        - Uniform shallow (6/6 m):   #D97228 warm amber
        - No burning (0/0 m) / FAIL: #A62639 crisp berry-crimson (card bg #FCEEEF)
-  3. Preserves 100% of upstream R17 & Q3 assertions (`28/28` gates, `56.0%`, `35.6 km`, `12.3 km`,
-     `6->1`, `3->1`, `76.6%`, Yangtze `419/418/414`, `~1,172x surge`).
+  3. Verifies upstream burning-scheme and Yangtze arm-gate assertions (`28/28` gates,
+     `56.0%`, `35.6 km`, `12.3 km`, `6->1`, `3->1`, `76.6%`, Yangtze `419/418/414`,
+     `~1,172x surge`).
 """
 from __future__ import annotations
 
@@ -38,10 +37,10 @@ from fig_style_tierb_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    Q3,
-    R17,
+    RES_BURNING_YZ,
     STYLE_MODE,
     TXT_TOKENS,
+    VAL_BURNING,
     W2,
     np,
     plabel,
@@ -86,49 +85,48 @@ def _style_clean_axis(ax: plt.Axes) -> None:
 
 
 def build_figure() -> plt.Figure:
-    df_basins = rd(R17 / "烧切方案对照.csv").copy()
-    df_sum = rd(R17 / "烧切方案对照_汇总.csv").set_index("组合")
-    df_arms_raw = rd(Q3 / "多臂硬门槛与节点解析对照.csv").set_index("臂")
+    df_basins = rd(VAL_BURNING / "burning_scheme_comparison.csv").copy()
+    df_sum = rd(VAL_BURNING / "burning_scheme_summary.csv").set_index("scheme")
+    df_arms_raw = rd(RES_BURNING_YZ / "yangtze_arm_gates_and_nodes.csv").set_index("arm")
 
     n_basin_runs = len(df_basins)
-    n_basin_pass = int(df_basins["六项门槛全通过"].sum())
+    n_basin_pass = int(df_basins["all_6_gates_pass"].sum())
     assert n_basin_runs == 28 and n_basin_pass == 28
-    assert len(df_sum) == 4 and (df_sum["六项门槛全通过流域数"] == 7).all()
+    assert len(df_sum) == 4 and (df_sum["basins_all_6_gates_pass"] == 7).all()
 
-    df_basins["en"] = df_basins["流域"].map(EN)
+    df_basins["en"] = df_basins["basin"].map(EN)
     assert not df_basins["en"].isna().any()
 
-    base_rows = df_basins[df_basins["组合"] == "d20_6"]
-    assert len(base_rows) == 7 and np.allclose(base_rows["弃水边与基准相同比例"].to_numpy(dtype=float), 1.0)
+    base_rows = df_basins[df_basins["scheme"] == "d20_6"]
+    assert len(base_rows) == 7 and np.allclose(base_rows["spill_edge_same_as_base_frac"].to_numpy(dtype=float), 1.0)
 
-    basin_order_cn = (
-        df_basins[df_basins["组合"] == "d0_0"]
-        .sort_values("弃水边与基准相同比例", ascending=True)["流域"]
+    basin_order = (
+        df_basins[df_basins["scheme"] == "d0_0"]
+        .sort_values("spill_edge_same_as_base_frac", ascending=True)["en"]
         .tolist()
     )
-    assert len(basin_order_cn) == 7
-    basin_order_en = [EN[b] for b in basin_order_cn]
-    assert basin_order_en[0] == "Chao Phraya" and basin_order_en[-1] == "Po"
+    assert len(basin_order) == 7
+    assert basin_order[0] == "Chao Phraya" and basin_order[-1] == "Po"
 
-    d0_by_cn = df_basins[df_basins["组合"] == "d0_0"].set_index("流域")
-    d20_6_by_cn = df_basins[df_basins["组合"] == "d20_6"].set_index("流域")
+    d0_by_basin = df_basins[df_basins["scheme"] == "d0_0"].set_index("en")
+    d20_6_by_basin = df_basins[df_basins["scheme"] == "d20_6"].set_index("en")
 
-    cp_spill_d0 = 100.0 * float(d0_by_cn.loc["湄南河", "弃水边与基准相同比例"])
-    rh_spill_d0 = 100.0 * float(d0_by_cn.loc["莱茵河", "弃水边与基准相同比例"])
-    rh_shift_km = float(d0_by_cn.loc["莱茵河", "距出口末端km"])
-    po_shift_km = float(d0_by_cn.loc["波河", "距出口末端km"])
-    po_sea_base = int(d20_6_by_cn.loc["波河", "入海终点数"])
-    po_sea_d0 = int(d0_by_cn.loc["波河", "入海终点数"])
-    col_sea_base = int(d20_6_by_cn.loc["哥伦比亚河", "入海终点数"])
-    col_sea_d0 = int(d0_by_cn.loc["哥伦比亚河", "入海终点数"])
+    cp_spill_d0 = 100.0 * float(d0_by_basin.loc["Chao Phraya", "spill_edge_same_as_base_frac"])
+    rh_spill_d0 = 100.0 * float(d0_by_basin.loc["Rhine", "spill_edge_same_as_base_frac"])
+    rh_shift_km = float(d0_by_basin.loc["Rhine", "outlet_shift_km"])
+    po_shift_km = float(d0_by_basin.loc["Po", "outlet_shift_km"])
+    po_sea_base = int(d20_6_by_basin.loc["Po", "sea_terminal_count"])
+    po_sea_d0 = int(d0_by_basin.loc["Po", "sea_terminal_count"])
+    col_sea_base = int(d20_6_by_basin.loc["Columbia", "sea_terminal_count"])
+    col_sea_d0 = int(d0_by_basin.loc["Columbia", "sea_terminal_count"])
 
     assert abs(cp_spill_d0 - 56.0) < 0.1 and abs(rh_shift_km - 35.60) < 0.05
     assert abs(po_shift_km - 12.27) < 0.05 and po_sea_base == 3 and po_sea_d0 == 1
     assert col_sea_base == 6 and col_sea_d0 == 1
 
-    mean_deep = 100.0 * float(df_sum.loc["d20_20", "弃水边与基准相同比例_均值"])
-    mean_shal = 100.0 * float(df_sum.loc["d6_6", "弃水边与基准相同比例_均值"])
-    mean_none = 100.0 * float(df_sum.loc["d0_0", "弃水边与基准相同比例_均值"])
+    mean_deep = 100.0 * float(df_sum.loc["d20_20", "mean_spill_edge_same_as_base_frac"])
+    mean_shal = 100.0 * float(df_sum.loc["d6_6", "mean_spill_edge_same_as_base_frac"])
+    mean_none = 100.0 * float(df_sum.loc["d0_0", "mean_spill_edge_same_as_base_frac"])
     assert 90.0 < mean_deep < 100.0 and 90.0 < mean_shal < 100.0 and 70.0 < mean_none < 85.0
 
     arm_specs = [
@@ -139,28 +137,28 @@ def build_figure() -> plt.Figure:
         ("C", "No burning (0/0 m)"),
         ("D", "Graded, no profile\nmonotonization"),
     ]
-    for chk_col in ("解析节点", "未解析节点", "非海终点最大汇流", "门槛全过"):
-        assert df_arms_raw.loc["A", chk_col] == df_arms_raw.loc["SHIPPED(随包)", chk_col]
+    for chk_col in ("resolved_nodes", "unresolved_nodes", "max_non_ocean_terminal_acc", "all_gates_pass"):
+        assert df_arms_raw.loc["A", chk_col] == df_arms_raw.loc["SHIPPED", chk_col]
 
     gate_specs = [
-        ("四主干全部入海", "4 main\nstems"),
-        ("无北界泄流", "No north\nleak"),
-        ("无非海洋终点高汇流", "No high\nsink"),
-        ("解析>=419", "Resolved\n≥ 419"),
-        ("未解析<=19", "Unres.\n≤ 19"),
-        ("D8_SINK<=1", "Inland\nsink ≤ 1"),
+        ("four_mainstems_reach_sea", "4 main\nstems"),
+        ("no_north_boundary_leak", "No north\nleak"),
+        ("no_high_acc_non_ocean_sink", "No high\nsink"),
+        ("resolved_ge_419", "Resolved\n≥ 419"),
+        ("unresolved_le_19", "Unres.\n≤ 19"),
+        ("d8_sink_le_1", "Inland\nsink ≤ 1"),
     ]
 
     res_threshold = 419
-    base_res = int(df_arms_raw.loc["A", "解析节点"])
-    b6_res = int(df_arms_raw.loc["B6", "解析节点"])
-    c_res = int(df_arms_raw.loc["C", "解析节点"])
+    base_res = int(df_arms_raw.loc["A", "resolved_nodes"])
+    b6_res = int(df_arms_raw.loc["B6", "resolved_nodes"])
+    c_res = int(df_arms_raw.loc["C", "resolved_nodes"])
     assert (base_res, b6_res, c_res) == (419, 418, 414)
 
-    base_sink = float(df_arms_raw.loc["A", "非海终点最大汇流"])
-    fail_sink_arms = [k for k, _ in arm_specs if not bool(df_arms_raw.loc[k, "无非海洋终点高汇流"])]
+    base_sink = float(df_arms_raw.loc["A", "max_non_ocean_terminal_acc"])
+    fail_sink_arms = [k for k, _ in arm_specs if not bool(df_arms_raw.loc[k, "no_high_acc_non_ocean_sink"])]
     assert fail_sink_arms == ["Ar", "B20", "D"]
-    fail_sinks = [float(df_arms_raw.loc[k, "非海终点最大汇流"]) for k in fail_sink_arms]
+    fail_sinks = [float(df_arms_raw.loc[k, "max_non_ocean_terminal_acc"]) for k in fail_sink_arms]
     sink_fail_min, sink_fail_max = min(fail_sinks), max(fail_sinks)
     jump_mean = float(np.mean(fail_sinks) / base_sink)
     assert 1150.0 < jump_mean < 1200.0
@@ -251,28 +249,28 @@ def build_figure() -> plt.Figure:
     # =========================================================================
     # Upper Block (a): Shared-Y 3-column small multiples (zero tied overlap!)
     # =========================================================================
-    y_basins = np.arange(len(basin_order_cn), dtype=float)
+    y_basins = np.arange(len(basin_order), dtype=float)
     y_mean = 7.82
     y_all = list(y_basins) + [y_mean]
-    y_labels_a = basin_order_en + ["Mean"]
+    y_labels_a = basin_order + ["Mean"]
 
     top_specs = [
-        (ax_a1, "留出≤10%", "留出≤10%_均值", "Hold-out gauges, error ≤10% (%)", (44.0, 96.0), [50, 60, 70, 80, 90]),
-        (ax_a2, "水库≤10%", "水库≤10%_均值", "GDW reservoirs, error ≤10% (%)", (18.0, 93.0), [25, 45, 65, 85]),
-        (ax_a3, "弃水边与基准相同比例", "弃水边与基准相同比例_均值", "Identical spill edges (%)", (42.0, 100.0), [50, 60, 70, 80, 90, 100]),
+        (ax_a1, "holdout_le_10pct", "mean_holdout_le_10pct", "Hold-out gauges, error ≤10% (%)", (44.0, 96.0), [50, 60, 70, 80, 90]),
+        (ax_a2, "reservoir_le_10pct", "mean_reservoir_le_10pct", "GDW reservoirs, error ≤10% (%)", (18.0, 93.0), [25, 45, 65, 85]),
+        (ax_a3, "spill_edge_same_as_base_frac", "mean_spill_edge_same_as_base_frac", "Identical spill edges (%)", (42.0, 100.0), [50, 60, 70, 80, 90, 100]),
     ]
 
     d0_col3_callouts = {
-        "湄南河": f"{cp_spill_d0:.1f}%",
-        "莱茵河": f"{rh_shift_km:.1f} km shift",
-        "哥伦比亚河": f"{col_sea_base}→{col_sea_d0} sea",
-        "波河": f"{po_shift_km:.1f} km shift; {po_sea_base}→{po_sea_d0} sea",
+        "Chao Phraya": f"{cp_spill_d0:.1f}%",
+        "Rhine": f"{rh_shift_km:.1f} km shift",
+        "Columbia": f"{col_sea_base}→{col_sea_d0} sea",
+        "Po": f"{po_shift_km:.1f} km shift; {po_sea_base}→{po_sea_d0} sea",
     }
 
     for ax, col_b, col_s, xlabel, xlim, xticks in top_specs:
         _style_clean_axis(ax)
         # Subtle alternating basin row guides so each basin's 4-symbol band reads unambiguously
-        for idx in range(len(basin_order_cn)):
+        for idx in range(len(basin_order)):
             if idx % 2 == 1:
                 ax.axhspan(idx - 0.44, idx + 0.44, facecolor="#F7F9FA", edgecolor="none", zorder=0.0)
         ax.axhspan(y_mean - 0.46, y_mean + 0.46, facecolor=FS1_PAL["pass_bg"], alpha=0.68, zorder=0.0)
@@ -283,8 +281,8 @@ def build_figure() -> plt.Figure:
         if ax is ax_a3:
             ax.axvline(100.0, color=C_REF, lw=0.90, ls="--", zorder=1.2, clip_on=False)
 
-        for idx, b_cn in enumerate(basin_order_cn):
-            sub = df_basins[df_basins["流域"] == b_cn].set_index("组合")
+        for idx, b_en in enumerate(basin_order):
+            sub = df_basins[df_basins["en"] == b_en].set_index("scheme")
             vals = [100.0 * float(sub.loc[s, col_b]) for s in scheme_order]
             if max(vals) - min(vals) > 0.25:
                 ax.plot([min(vals), max(vals)], [idx, idx], color=C_CONNECTOR, lw=1.05, zorder=2.0)
@@ -304,11 +302,11 @@ def build_figure() -> plt.Figure:
                     zorder=m["zorder"],
                     clip_on=False,
                 )
-                if (ax is ax_a3) and (s == "d0_0") and (b_cn in d0_col3_callouts):
+                if (ax is ax_a3) and (s == "d0_0") and (b_en in d0_col3_callouts):
                     ax.text(
                         v - 2.3,
                         yy,
-                        d0_col3_callouts[b_cn],
+                        d0_col3_callouts[b_en],
                         color=TXT_TOKENS["crimson"],
                         fontsize=FS_MIN,
                         fontweight="bold",
@@ -417,8 +415,8 @@ def build_figure() -> plt.Figure:
     for r_idx, (arm_key, _) in enumerate(arm_specs):
         yy = y_arms[r_idx]
         row = df_arms_raw.loc[arm_key]
-        for c_idx, (col_cn, _) in enumerate(gate_specs):
-            ok = bool(row[col_cn])
+        for c_idx, (col_key, _) in enumerate(gate_specs):
+            ok = bool(row[col_key])
             card = FancyBboxPatch(
                 (x_gates[c_idx] - card_w / 2.0, yy - card_h / 2.0),
                 card_w,
@@ -435,7 +433,7 @@ def build_figure() -> plt.Figure:
             else:
                 _draw_vector_cross(ax_b1, x_gates[c_idx], yy, FS1_PAL["fail_fg"])
 
-        all_ok = bool(row["门槛全过"])
+        all_ok = bool(row["all_gates_pass"])
         badge = FancyBboxPatch(
             (x_badge - badge_w / 2.0, yy - card_h / 2.0),
             badge_w,
@@ -495,9 +493,9 @@ def build_figure() -> plt.Figure:
     for r_idx, (arm_key, _) in enumerate(arm_specs):
         yy = y_arms[r_idx]
         row = df_arms_raw.loc[arm_key]
-        val = int(row["解析节点"])
-        all_ok = bool(row["门槛全过"])
-        node_ok = bool(row["解析>=419"])
+        val = int(row["resolved_nodes"])
+        all_ok = bool(row["all_gates_pass"])
+        node_ok = bool(row["resolved_ge_419"])
         col = FS1_PAL["graded"] if all_ok else (FS1_PAL["none"] if not node_ok else FS1_PAL["nonfocal"])
 
         ax_b2.axhline(yy, color="#F3F5F7", lw=0.45, zorder=0.1)
@@ -545,9 +543,9 @@ def build_figure() -> plt.Figure:
     for r_idx, (arm_key, _) in enumerate(arm_specs):
         yy = y_arms[r_idx]
         row = df_arms_raw.loc[arm_key]
-        val = float(row["非海终点最大汇流"])
-        all_ok = bool(row["门槛全过"])
-        sink_ok = bool(row["无非海洋终点高汇流"])
+        val = float(row["max_non_ocean_terminal_acc"])
+        all_ok = bool(row["all_gates_pass"])
+        sink_ok = bool(row["no_high_acc_non_ocean_sink"])
         col = FS1_PAL["graded"] if all_ok else (FS1_PAL["none"] if not sink_ok else FS1_PAL["nonfocal"])
 
         ax_b3.axhline(yy, color="#F3F5F7", lw=0.45, zorder=0.1)

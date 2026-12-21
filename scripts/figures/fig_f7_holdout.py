@@ -17,7 +17,7 @@ Architecture (W2 = 190.0 mm x 162.0 mm):
     in top summary band), preserving sample-size weight without overlapping bubbles.
   - Single-row 4-item bottom shared legend (`Core basins`, `Extension basins`, `Yangtze`, `GDW reservoirs`).
 
-Read-only upstream R6B tables only; zero hardcoded values.
+Read-only upstream evaluation tables only; zero hardcoded values.
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ from fig_style_v5_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R6B,
+    RES_EXT15,
     STYLE_MODE,
     W2,
     apply_grid,
@@ -92,57 +92,57 @@ def _compute_bins(p5: float, p10: float, p20: float, n: int, um: int) -> list[fl
 
 
 def build_figure() -> plt.Figure:
-    bt = rd(R6B / "5_结果/28流域并列总表.csv")
-    bt["en"] = bt["流域"].map(EN)
-    bt["g"] = bt["组"].map(GKEY)
+    bt = rd(RES_EXT15 / "basins_28_summary.csv")
+    bt["en"] = bt["basin"].map(EN)
+    bt["g"] = bt["group"].map(GKEY)
     assert len(bt) == 28 and bt["en"].notna().all() and bt["g"].notna().all()
 
-    ty = rd(R6B / "5_结果/28流域类型汇总.csv")
-    tot_df = ty[(ty["范围"] == "28流域") & (ty["类型"] == "全部")]
+    ty = rd(RES_EXT15 / "basin_landscape_summary.csv")
+    tot_df = ty[(ty["scope"] == "28_basins") & (ty["landscape_type"] == "All")]
     assert len(tot_df) == 1
     tot = tot_df.iloc[0]
 
-    rcol = "水库数(CAP≥10,Instream)"
-    n_h = int(tot["留出站数"])
+    rcol = "reservoirs_cap_ge10_instream"
+    n_h = int(tot["holdout_gauges"])
     n_r = int(tot[rcol])
     assert n_h == 1891 and n_r == 4527
-    assert int(bt["留出站数"].sum()) == n_h and int(bt[rcol].sum()) == n_r
+    assert int(bt["holdout_gauges"].sum()) == n_h and int(bt[rcol].sum()) == n_r
 
-    um_h = int(bt["留出未匹配数"].sum())
-    um_r = int(bt["水库未匹配数"].sum())
+    um_h = int(bt["holdout_unmatched"].sum())
+    um_r = int(bt["reservoir_unmatched"].sum())
     assert 0 <= um_h < n_h and 0 <= um_r < n_r
 
     bh = _compute_bins(
-        float(tot["留出≤5%占比"]), float(tot["留出≤10%占比"]), float(tot["留出≤20%占比"]), n_h, um_h
+        float(tot["holdout_share_le5"]), float(tot["holdout_share_le10"]), float(tot["holdout_share_le20"]), n_h, um_h
     )
     br = _compute_bins(
-        float(tot["水库≤5%占比"]), float(tot["水库≤10%占比"]), float(tot["水库≤20%占比"]), n_r, um_r
+        float(tot["reservoir_share_le5"]), float(tot["reservoir_share_le10"]), float(tot["reservoir_share_le20"]), n_r, um_r
     )
     all_h_pct = (bh[0] + bh[1]) * 100.0
     all_r_pct = (br[0] + br[1]) * 100.0
-    ge5k_pct = float(tot["留出≥5000_≤10%"]) * 100.0
+    ge5k_pct = float(tot["holdout_ge5000_le10"]) * 100.0
     assert abs(all_h_pct - 70.1) < 0.1 and abs(all_r_pct - 64.2) < 0.1 and abs(ge5k_pct - 80.0) < 0.1
 
     bt = bt.sort_values(
-        ["留出≤10%", "留出≤5%", "留出站数"], ascending=[False, False, False], na_position="last"
+        ["holdout_share_le10", "holdout_share_le5", "holdout_gauges"], ascending=[False, False, False], na_position="last"
     ).reset_index(drop=True)
 
-    no_gauge = bt[bt["留出站数"] == 0]
+    no_gauge = bt[bt["holdout_gauges"] == 0]
     assert len(no_gauge) == 1 and no_gauge["en"].iloc[0] == "Indus"
 
     basin_bins: list[list[float] | None] = []
     for _, row in bt.iterrows():
-        nh_i = int(row["留出站数"])
-        res_i = float(row["水库≤10%"]) * 100.0
+        nh_i = int(row["holdout_gauges"])
+        res_i = float(row["reservoir_share_le10"]) * 100.0
         assert 0.0 <= res_i <= 100.0
         if nh_i > 0:
             basin_bins.append(
                 _compute_bins(
-                    float(row["留出≤5%"]),
-                    float(row["留出≤10%"]),
-                    float(row["留出≤20%"]),
+                    float(row["holdout_share_le5"]),
+                    float(row["holdout_share_le10"]),
+                    float(row["holdout_share_le20"]),
                     nh_i,
-                    int(row["留出未匹配数"]),
+                    int(row["holdout_unmatched"]),
                 )
             )
         else:
@@ -396,9 +396,9 @@ def build_figure() -> plt.Figure:
     )
 
     # 28 basin rows — ZERO 2D collisions guaranteed by 1-basin-per-row geometry!
-    h10 = bt["留出≤10%"].to_numpy(dtype=float) * 100.0
-    r10 = bt["水库≤10%"].to_numpy(dtype=float) * 100.0
-    nh_arr = bt["留出站数"].to_numpy(dtype=int)
+    h10 = bt["holdout_share_le10"].to_numpy(dtype=float) * 100.0
+    r10 = bt["reservoir_share_le10"].to_numpy(dtype=float) * 100.0
+    nh_arr = bt["holdout_gauges"].to_numpy(dtype=int)
 
     for yy, (_, row), hv, rv, nh_i in zip(y_basins, bt.iterrows(), h10, r10, nh_arr):
         g_key = row["g"]
@@ -586,7 +586,7 @@ def build_figure() -> plt.Figure:
     )
 
     print(
-        f"[F7 {STYLE_MODE} R2-3col] n_h={n_h} (<=10% {all_h_pct:.1f}%), "
+        f"[F7 {STYLE_MODE} 3col] n_h={n_h} (<=10% {all_h_pct:.1f}%), "
         f"n_r={n_r} (<=10% {all_r_pct:.1f}%), 28_rows_zero_overlap=OK"
     )
     return fig

@@ -1,16 +1,15 @@
 # -*- coding: utf-8 -*-
-"""FS3 Tier-B redraw: 16 least-cost mapping settings in Yangtze (Upgraded Scheme A Lock 5 paired with F6).
+"""FS3: 16 least-cost mapping settings in Yangtze (Scheme A Lock 5 paired with Figure 6).
 
-Key upgrades over v6 (`20261217_v6`):
-  1. 100% unified Scheme A Lock 5 palette matching Figure 6:
-       - First arrival (1 km):       #1B4965 deep ocean blue dashed reference
-       - Rivers + dams (8 rows):     #C95B2B warm terracotta-amber (main row highlight #FDF3EE;
-                                     other 7 rows soft terracotta #E3A98F)
-       - All retained nodes (8 rows): unified cool slate family (#4D5C6A emphasized default row,
-                                     #7B8C9C markers, #BCC7D1 receding stems/bars) — eliminating the
-                                     old two-hue dusty-pink vs cool-gray inconsistency and navy clash!
-  2. Preserves 100% of upstream R11 assertions (`219 / 118 / 170 / 69 / 297`, gaps `-160..-49`),
-     shared-Y two-column architecture, and compact ~9 pt bottom legend spacing.
+Layout and palette:
+  1. Unified Scheme A Lock 5 palette matching Figure 6:
+       - First arrival (1 km):        #1B4965 deep ocean blue dashed reference
+       - Rivers + dams (8 rows):      #C95B2B warm terracotta-amber (main row #FDF3EE;
+                                      other 7 rows soft terracotta #E3A98F)
+       - All retained nodes (8 rows): cool slate family (#4D5C6A emphasized default row,
+                                      #7B8C9C markers, #BCC7D1 receding stems/bars)
+  2. Verifies upstream mapping-grid assertions (`219 / 118 / 170 / 69 / 297`, gaps
+     `-160..-49`), shared-Y two-column layout, and compact bottom legend spacing.
 """
 from __future__ import annotations
 
@@ -31,9 +30,9 @@ from fig_style_tierb_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R11,
     STYLE_MODE,
     TXT_TOKENS,
+    VAL_RULES,
     W2,
     apply_grid,
     np,
@@ -49,59 +48,59 @@ from matplotlib.lines import Line2D
 
 def _format_cost_label(row: pd.Series) -> str:
     """Build clean publication English setting description with zero internal codes."""
-    if row["候选集"] == "Z-nodes":
+    if row["candidate_set"] == "Z-nodes":
         cand = "All nodes"
     else:
-        thr = float(row["河道阈值km2"])
+        thr = float(row["river_threshold_km2"])
         exp = int(round(math.log10(thr)))
         assert exp in (3, 4, 5), f"Unexpected river threshold: {thr}"
         sup = {3: "³", 4: "⁴", 5: "⁵"}[exp]
         cand = f"Rivers ≥10{sup} km² + dams"
 
     k_val = int(row["k"])
-    res_m = int(row["分辨率m"])
+    res_m = int(row["resolution_m"])
     res_str = f"{res_m // 1000} km" if (res_m >= 1000 and res_m % 1000 == 0) else f"{res_m} m"
-    unit_suffix = "; area in m²" if str(row["U单位"]) == "m2" else ""
+    unit_suffix = "; area in m²" if str(row["u_unit"]) == "m2" else ""
     label = f"{cand}; k = {k_val:,}; {res_str}{unit_suffix}"
     assert "Z-orig" not in label and "Z-nodes" not in label and "k=" not in label
     return label
 
 
 def build_figure() -> plt.Figure:
-    g = rd(R11 / "成本映射设置网格.csv")
-    g = g[g["计入16种设置"] == "是"].copy()
+    g = rd(VAL_RULES / "least_cost_settings_grid.csv")
+    g = g[g["in_16_settings"].astype(str).str.lower().isin(["true", "yes", "1"])].copy()
     assert len(g) == 16
-    g = g.sort_values(["主份额一致单元数", "候选集"], ascending=[True, True]).reset_index(drop=True)
+    g = g.sort_values(["dominant_node_agree_units", "candidate_set"], ascending=[True, True]).reset_index(drop=True)
 
-    n_units = int(g["可对照单元数"].iloc[0])
-    assert n_units == 297 and (g["可对照单元数"] == n_units).all()
+    n_units = int(g["comparable_units"].iloc[0])
+    assert n_units == 297 and (g["comparable_units"] == n_units).all()
 
-    fa_1km_rows = g[g["分辨率m"] == 1000]["同分辨率首达一致数"].unique()
+    fa_1km_rows = g[g["resolution_m"] == 1000]["first_arrival_same_res_agree_units"].unique()
     assert len(fa_1km_rows) == 1
     fa_1km = int(fa_1km_rows[0])
     fa_pct = 100.0 * fa_1km / n_units
     assert fa_1km == 219
 
     is_main = (
-        (g["候选集"] == "Z-orig")
-        & (g["河道阈值km2"] == 10000)
+        (g["candidate_set"] == "Z-orig")
+        & (g["river_threshold_km2"] == 10000)
         & (g["k"] == 10000)
-        & (g["分辨率m"] == 1000)
-        & (g["U单位"] == "km2")
+        & (g["resolution_m"] == 1000)
+        & (g["u_unit"] == "km2")
     )
     is_allnodes_def = (
-        (g["候选集"] == "Z-nodes")
+        (g["candidate_set"] == "Z-nodes")
         & (g["k"] == 10000)
-        & (g["分辨率m"] == 1000)
-        & (g["U单位"] == "km2")
+        & (g["resolution_m"] == 1000)
+        & (g["u_unit"] == "km2")
     )
     assert int(is_main.sum()) == 1 and int(is_allnodes_def.sum()) == 1
     main_idx = int(g.index[is_main][0])
     allnodes_idx = int(g.index[is_allnodes_def][0])
-    main_val = int(g.loc[main_idx, "主份额一致单元数"])
-    allnodes_val = int(g.loc[allnodes_idx, "主份额一致单元数"])
+    main_val = int(g.loc[main_idx, "dominant_node_agree_units"])
+    allnodes_val = int(g.loc[allnodes_idx, "dominant_node_agree_units"])
 
-    vals = g["主份额一致单元数"].to_numpy(dtype=int)
+    vals = g["dominant_node_agree_units"].to_numpy(dtype=int)
     gaps = vals - fa_1km
     vmin, vmax = int(vals.min()), int(vals.max())
     gmin, gmax = int(gaps.min()), int(gaps.max())
@@ -141,7 +140,7 @@ def build_figure() -> plt.Figure:
     a.axhspan(allnodes_idx - 0.42, allnodes_idx + 0.42, facecolor="#F2F5F8", edgecolor="none", zorder=0.4)
     a.axvline(fa_1km, color=c_first, ls="--", lw=1.35, zorder=2.2)
 
-    for i, (yy, v, cand) in enumerate(zip(y, vals, g["候选集"])):
+    for i, (yy, v, cand) in enumerate(zip(y, vals, g["candidate_set"])):
         if i == main_idx:
             a.plot([0, v], [yy, yy], color=c_lc, lw=2.25, solid_capstyle="round", zorder=3.5)
             a.scatter([v], [yy], s=52, marker="o", facecolor=c_lc, edgecolor="white", linewidths=0.85, zorder=5.0)
@@ -254,7 +253,7 @@ def build_figure() -> plt.Figure:
     b.tick_params(axis="y", left=False, labelleft=False)
 
     bar_h = 0.56
-    for i, (yy, gp, cand) in enumerate(zip(y, gaps, g["候选集"])):
+    for i, (yy, gp, cand) in enumerate(zip(y, gaps, g["candidate_set"])):
         if i == main_idx:
             fc, ec, lw_b, tc, fw = c_lc, "white", 0.50, TXT_TOKENS["lc"], "bold"
         elif i == allnodes_idx:

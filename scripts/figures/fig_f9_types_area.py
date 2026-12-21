@@ -16,7 +16,7 @@ Architecture (W2 = 190.0 mm x 129.5 mm):
     (+60.1 pp hero leap inside the highlighted `<100 km2` fixed 57.6 km2 threshold regime),
     contrasted against warm-amber `MERIT Hydro (nearest)` cleanly offset with zero overlap.
 
-Read-only upstream R3/R6A/R6B tables & s04 JSON only; zero hardcoded values.
+Read-only upstream evaluation tables & Mann-Whitney JSON only; zero hardcoded values.
 """
 from __future__ import annotations
 
@@ -45,9 +45,9 @@ from fig_style_v5_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R3,
-    R6A,
-    R6B,
+    RES_CORE12,
+    RES_EXT15,
+    RES_HOLDOUT,
     STYLE_MODE,
     W2,
     apply_grid,
@@ -79,53 +79,57 @@ assert len(F9_COLORS) == len(set(F9_COLORS.values())), f"Color collision in F9: 
 
 def build_figure() -> plt.Figure:
     # ---- Load read-only upstream tables & verified Mann-Whitney JSON ----
-    ty = rd(R6B / "5_结果/28流域类型汇总.csv")
-    ty = ty[ty["范围"] == "28流域"].copy()
-    all_pct = float(ty[ty["类型"] == "全部"]["留出≤10%占比"].iloc[0]) * 100.0
+    ty = rd(RES_EXT15 / "basin_landscape_summary.csv")
+    ty = ty[ty["scope"] == "28_basins"].copy()
+    all_pct = float(ty[ty["landscape_type"] == "All"]["holdout_share_le10"].iloc[0]) * 100.0
     assert abs(all_pct - 70.1) < 0.1
 
-    tn = {
-        "山区": "Mountain",
-        "干旱区": "Arid",
-        "寒区(Köppen D/E)": "Cold",
-        "内流区": "Endorheic",
-        "三角洲": "Delta",
-        "平原运河": "Plain canal",
-        "灌渠三角洲(三角洲且平原运河)": "Irrigated delta",
-    }
-    t = ty[ty["类型"].isin(tn)].copy()
-    t["en"] = t["类型"].map(tn)
-    t["pct"] = t["留出≤10%占比"].astype(float) * 100.0
-    t["n_g"] = t["留出站数"].astype(int)
+    landform_names = [
+        "Mountain",
+        "Arid",
+        "Cold",
+        "Endorheic",
+        "Delta",
+        "Plain canal",
+        "Irrigated delta",
+    ]
+    t = ty[ty["landscape_type"].isin(landform_names)].copy()
+    t["en"] = t["landscape_type"]
+    t["pct"] = t["holdout_share_le10"].astype(float) * 100.0
+    t["n_g"] = t["holdout_gauges"].astype(int)
     # Sort monotonically ascending so highest (Arid) sits at top of y-axis (y=6)
     t = t.sort_values("pct", ascending=True).reset_index(drop=True)
     assert len(t) == 7 and t.iloc[-1]["en"] == "Arid" and t.iloc[0]["en"] == "Mountain"
 
-    bt = rd(R6B / "5_结果/28流域并列总表.csv").set_index("流域")
-    yz_gauges = rd(R6B / "2_工作数据/_回归R3/长江/验证_HR_留出站点.csv").assign(流域="长江")
+    bt = rd(RES_EXT15 / "basins_28_summary.csv").set_index("basin")
+    yz_gauges = rd(RES_EXT15 / "work" / "28_Yangtze" / "validation_HR_holdout_gauges.csv").assign(basin="28_Yangtze")
     st_df = pd.concat(
-        [rd(R3 / "5_结果/站点面积验证_留出.csv"), rd(R6B / "5_结果/站点面积验证_留出.csv"), yz_gauges],
+        [
+            rd(RES_CORE12 / "holdout_gauge_area_validation.csv"),
+            rd(RES_EXT15 / "holdout_gauge_area_validation.csv"),
+            yz_gauges,
+        ],
         ignore_index=True,
     )
     st_df = st_df[st_df["MATCHED"].astype(bool)].copy()
 
-    irr_basins = bt.index[bt["灌渠三角洲(三角洲且平原运河)"].astype(bool)]
-    nei_basins = bt.index[(~bt["三角洲"].astype(bool)) & (~bt["平原运河"].astype(bool))]
+    irr_basins = bt.index[bt["irrigated_delta_flag"].astype(bool)]
+    nei_basins = bt.index[(~bt["delta_flag"].astype(bool)) & (~bt["is_plain_canal"].astype(bool))]
     e_irr = np.sort(
-        st_df[st_df["流域"].isin(irr_basins)]["REL_ERR"].abs().to_numpy(dtype=float) * 100.0
+        st_df[st_df["basin"].isin(irr_basins)]["REL_ERR"].abs().to_numpy(dtype=float) * 100.0
     )
     e_nei = np.sort(
-        st_df[st_df["流域"].isin(nei_basins)]["REL_ERR"].abs().to_numpy(dtype=float) * 100.0
+        st_df[st_df["basin"].isin(nei_basins)]["REL_ERR"].abs().to_numpy(dtype=float) * 100.0
     )
     assert len(e_irr) == 390 and len(e_nei) == 366
 
     # Verified pre-computed Mann-Whitney test JSON (zero recomputation)
-    mw_path = R6B / "4_验证/s04_类型检验.json"
+    mw_path = RES_EXT15 / "verification" / "stage04_landscape_test.json"
     assert mw_path.exists(), f"Missing verified JSON: {mw_path}"
-    mw_json = json.loads(mw_path.read_text(encoding="utf-8"))["灌渠三角洲_vs_其余"]
+    mw_json = json.loads(mw_path.read_text(encoding="utf-8"))["irrigated_delta_vs_other"]
     p_mw = float(mw_json["p"])
-    med_irr_json = float(mw_json["中位数_a"]) * 100.0
-    med_nei_json = float(mw_json["中位数_c"]) * 100.0
+    med_irr_json = float(mw_json["median_a"]) * 100.0
+    med_nei_json = float(mw_json["median_c"]) * 100.0
     assert abs(p_mw - 0.0458) < 0.001
     assert abs(float(np.median(e_irr)) - med_irr_json) < 0.05
     assert abs(float(np.median(e_nei)) - med_nei_json) < 0.05
@@ -133,16 +137,16 @@ def build_figure() -> plt.Figure:
     irr_le10 = float(np.mean(e_irr <= 10.0) * 100.0)
     nei_le10 = float(np.mean(e_nei <= 10.0) * 100.0)
 
-    q = rd(R6A / "5_结果/留出站四口径汇总.csv")
+    q = rd(RES_HOLDOUT / "holdout_four_products.csv")
     bins_ = ["<100", "100–1000", "1000–5000", "≥5000"]
-    qa = q[q["范围"].isin(bins_) & (q["范围层级"] != "分层")].copy()
-    d_same = qa[qa["口径"] == "R3_NEAREST"].set_index("范围").reindex(bins_)
-    d_guided = qa[qa["口径"] == "R3_GUIDED"].set_index("范围").reindex(bins_)
-    d_merit = qa[qa["口径"] == "MERIT_NEAREST"].set_index("范围").reindex(bins_)
-    y_same = d_same["≤10%比例"].to_numpy(dtype=float) * 100.0
-    y_guided = d_guided["≤10%比例"].to_numpy(dtype=float) * 100.0
-    y_merit = d_merit["≤10%比例"].to_numpy(dtype=float) * 100.0
-    n_core_total = int(d_same["站数"].sum())
+    qa = q[q["scope"].isin(bins_) & (q["scope_level"] != "stratum")].copy()
+    d_same = qa[qa["scheme"] == "THIS_NEAREST"].set_index("scope").reindex(bins_)
+    d_guided = qa[qa["scheme"] == "THIS_GUIDED"].set_index("scope").reindex(bins_)
+    d_merit = qa[qa["scheme"] == "MERIT_NEAREST"].set_index("scope").reindex(bins_)
+    y_same = d_same["share_le10"].to_numpy(dtype=float) * 100.0
+    y_guided = d_guided["share_le10"].to_numpy(dtype=float) * 100.0
+    y_merit = d_merit["share_le10"].to_numpy(dtype=float) * 100.0
+    n_core_total = int(d_same["gauge_count"].sum())
     assert n_core_total == 1173
     delta_small = float(y_guided[0] - y_same[0])
     assert abs(delta_small - 60.1) < 0.2
@@ -640,7 +644,7 @@ def build_figure() -> plt.Figure:
     )
 
     print(
-        f"[F9 {STYLE_MODE} R3-goldenC] ranked_a=OK, raincloud_b(p={p_mw:.3f})=OK, "
+        f"[F9 {STYLE_MODE} goldenC] ranked_a=OK, raincloud_b(p={p_mw:.3f})=OK, "
         f"ribbon_c_1.95x1(+{delta_small:.1f}pp, right_legend)=OK"
     )
     return fig

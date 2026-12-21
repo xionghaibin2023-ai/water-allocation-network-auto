@@ -40,11 +40,11 @@ from fig_style_v4 import (
     ENTITY_LOCKS,
     FS_MIN,
     OUT,
-    P,
     PDF_OUT,
     PREV,
-    R3,
-    R6B,
+    RES_CORE12,
+    RES_EXT15,
+    RES_PUBLIC,
     STYLE_MODE,
     VAL_DIR,
     W2,
@@ -114,10 +114,8 @@ STATS_JSON = VAL_DIR / "f2_yangtze_stats.json"
 
 def _read_hyriv_as(bbox: tuple[float, float, float, float], minord: int) -> gpd.GeoDataFrame:
     src = (
-        P
-        / "数据-公开数据集获取与登记"
-        / "2_数据下载"
-        / "HydroSHEDS"
+        RES_PUBLIC
+        / "hydrorivers"
         / "HydroRIVERS_v10_as_shp"
         / "HydroRIVERS_v10_as.shp"
     ).as_posix()
@@ -249,12 +247,12 @@ def _topo_order_subbasin(sub_nodes: set[str], sub_dag_in: pd.DataFrame, nd_idx: 
 
 def build_figure() -> tuple[plt.Figure, dict]:
     # 1. Load 100% public global main-data-layer Yangtze files
-    net_dir = R6B / "2_工作数据" / "_回归R3" / "长江" / "HR_main"
+    net_dir = RES_EXT15 / "work" / "28_Yangtze" / "HR_main"
     nd = gpd.read_file(net_dir / "nodes.gpkg")
-    dag = rd(net_dir / "弃水DAG.csv")
-    br = rd(net_dir / "河网分支.csv")
-    un = gpd.read_file(R3 / "2_工作数据" / "长江" / "units.gpkg", layer="units")
-    dem_p = basin_dem_path("长江", "长江")
+    dag = rd(net_dir / "spill_dag.csv")
+    br = rd(net_dir / "unit_node_shares.csv")
+    un = gpd.read_file(RES_CORE12 / "work" / "28_Yangtze" / "units.gpkg", layer="units")
+    dem_p = basin_dem_path("28_Yangtze", "Yangtze")
 
     n_units_all = len(un)
     n_nodes_all = len(nd)

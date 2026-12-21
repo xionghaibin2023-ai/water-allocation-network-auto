@@ -3522,18 +3522,10 @@ def run_selftest() -> int:
         "labels": css_font_checked,
     }
 
-    # --- Test 3 (Optional Read-Only Live Pool A SVG): val_b2_A_01/final.svg -> IR -> .drawio & .pptx ---
-    here = Path(__file__).resolve()
-    ws_root = here.parents[4] if len(here.parents) >= 5 else Path.cwd()
-    sample_svg = (
-        ws_root
-        / "20261219_005000_三池绘图Skill闭环训练与验证"
-        / "2_实验产物"
-        / "phase2_v22_light_check"
-        / "val_b2_A_01"
-        / "final.svg"
-    )
-    if sample_svg.exists():
+    # --- Test 3 (Optional Read-Only Live SVG): parse external sample SVG when WAN_SAMPLE_SVG is set ---
+    sample_env = os.environ.get("WAN_SAMPLE_SVG", "").strip()
+    sample_svg = Path(sample_env) if sample_env else None
+    if sample_svg is not None and sample_svg.exists():
         svg_ir = parse_svg_to_ir(sample_svg)
         svg_ir_errs = validate_ir(svg_ir)
         assert not svg_ir_errs, f"Parsed SVG IR validation errors: {svg_ir_errs}"

@@ -4449,7 +4449,7 @@ def main(argv: list[str] | None = None) -> int:
         "--out-dir",
         type=Path,
         default=None,
-        help="Output directory for --selftest SVG/PNG (defaults to task 1_地学素材与生成器构建).",
+        help="Output directory for --selftest SVG/PNG (defaults to local selftest output directory).",
     )
     ap.add_argument("--width-px", type=int, default=2400, help="Target PNG width for --selftest.")
     ap.add_argument("--timeout", type=int, default=30, help="Headless Edge hard timeout (seconds).")

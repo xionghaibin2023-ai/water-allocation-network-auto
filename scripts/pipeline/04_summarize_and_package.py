@@ -1,13 +1,11 @@
-# -*- coding: utf-8 -*-
-"""s04 汇总与打包：读取 s03 逐流域输出，生成 5_结果 下的验证表、结构指标、地貌汇总与分层网络成品。
+"""Stage 04: Aggregate per-basin validation tables, structural metrics, landscape summaries, and license-isolated packages.
 
-输入：2_工作数据/<流域>/{运行记录_*.json, 验证_*_留出站点.csv, 验证_*_水库.csv, 建网节点吸附诊断.csv, <底座>_<方案>/}
-      4_验证/峰值内存记录.jsonl（run_guard 记录）、common.basin_table()（D1 地貌判读）
-输出（5_结果）：
-  站点面积验证_留出.csv、水库面积验证.csv、建网节点吸附诊断.csv、网络结构指标.csv、库容门槛敏感性.csv、
-  地貌类型汇总.csv、面积误差分层统计.csv、
-  网络_主数据层/<流域>/、网络_补充层/<流域>/{A_GRIT,B_OSM,C_ADM2}/ + 差异表.csv、网络_站点节点版_内部/<流域>/
-发布约束：站点表不输出坐标、名称与上报面积（GRDC 只发匹配 ID 与误差）；主数据层只含 GDW、自动分区出口与 HydroSHEDS/GEDTM 派生。
+Reads outputs produced by 03_build_and_audit_network.py and writes summary tables plus
+license-isolated network bundles (Main Data Layer CC BY 4.0; Supplementary Layers A/B/C;
+internal gauge-node evaluation copy with restricted gauge coordinates/names stripped).
+
+Usage:
+  python scripts/pipeline/04_summarize_and_package.py
 """
 from __future__ import annotations
 
@@ -21,16 +19,79 @@ from scipy import stats
 
 import common as C
 
-BIN_ORDER = ["≤5%", "5–10%", "10–20%", ">20%", "未匹配"]
-NET_FILES = ["nodes.gpkg", "弃水DAG.csv", "河网分支.csv", "审计.json", "降重决策.csv"]
+BIN_ORDER = ["<=5%", "5-10%", "10-20%", ">20%", "unmatched"]
+NET_FILES = ["nodes.gpkg", "spill_dag.csv", "unit_node_shares.csv", "audit.json", "merge_decisions.csv"]
+UNIT_COLS = [
+    "UNIT_CODE",
+    "UNIT_NAME",
+    "ZONE",
+    "HB_LEVEL",
+    "ADM2_ID",
+    "ISO3",
+    "ADM_LEVEL",
+    "GB_LICENSE",
+    "SHARE_ALIKE",
+    "AREA_KM2",
+]
+
+# Verbatim HydroSHEDS v1 Exhibit B statement (HydroSHEDS_TechDoc_v1_4.pdf, Appendix A, p. 29)
+HYDROSHEDS_NOTICE = (
+    "This product [Global Automated Water-Allocation Networks (27 Non-Chinese Basins, v1.0.1)] "
+    "incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, "
+    "Inc. (2006-2022) and has been used herein under license. WWF has not evaluated the data as "
+    "altered and incorporated within [Global Automated Water-Allocation Networks (27 Non-Chinese "
+    "Basins, v1.0.1)], and therefore gives no warranty regarding its accuracy, completeness, "
+    "currency or suitability for any particular purpose. Portions of the HydroSHEDS v1 database "
+    "incorporate data which are the intellectual property rights of © USGS (2006-2008), NASA "
+    "(2000-2005), ESRI (1992-1998), CIAT (2004-2006), UNEP-WCMC (1993), WWF (2004), Commonwealth "
+    "of Australia (2007), and Her Royal Majesty and the British Crown and are used under license. "
+    "The HydroSHEDS v1 database and more information are available at https://www.hydrosheds.org."
+)
+
+LICENSE_MAIN = f"""Main Data Layer License and Attribution Statement
+
+1. Non-Redistribution of Source Geometries:
+   This directory distributes derived semantic water-allocation networks only (nodes.gpkg,
+   spill_dag.csv, unit_node_shares.csv, merge_decisions.csv, audit.json, and geometry-free
+   unit_codes.csv). No original HydroSHEDS (HydroRIVERS / HydroBASINS / HydroLAKES) or
+   geoBoundaries polygon geometries are redistributed here. Users may reconstruct unit polygons
+   locally from user-downloaded HydroBASINS v1c and geoBoundaries CGAZ ADM2 via
+   scripts/pipeline/05_reconstruct_unit_geometry.py.
+
+2. Conditioning Inputs (Not Redistributed):
+   Networks are derived from a 240 m GEDTM30 v1.2.0 DEM conditioned with HydroRIVERS v1.0,
+   HydroBASINS v1c level-1 coastline and level-12 ENDO=2 sink flags, and HydroLAKES v1.0
+   endorheic terminal polygons, with GDW v1.0 in-channel reservoirs (>= 10 million m^3) and
+   derived zone outlets as control nodes.
+
+3. Release License (CC BY 4.0 under Written HydroSHEDS Permission):
+   Derived network files and unit-code tables in this Main Data Layer are released under CC BY 4.0
+   (https://creativecommons.org/licenses/by/4.0/) pursuant to written permission from the WWF /
+   HydroSHEDS team (Dr. Bernhard Lehner, 3 November 2026). Verbatim Exhibit B statement:
+
+{HYDROSHEDS_NOTICE}
+
+Required scientific citations:
+- Lehner, B., Verdin, K., & Jarvis, A. (2008). New global hydrography derived from spaceborne
+  elevation data. Eos, Transactions, American Geophysical Union, 89(10), 93-94.
+  https://doi.org/10.1029/2008EO100001
+- Lehner, B., & Grill, G. (2013). Global river hydrography and network routing: Baseline data
+  and new approaches to study the world's large river systems. Hydrological Processes,
+  27(15), 2171-2186. https://doi.org/10.1002/hyp.9740
+
+4. Upstream attribution and per-country ADM2 source licenses are listed in ATTRIBUTION.md.
+"""
 
 
-def peaks():
-    rows = [json.loads(l) for l in (C.VERIFY / "峰值内存记录.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+def peaks() -> dict:
+    log_path = C.VERIFY / "peak_memory_log.jsonl"
+    if not log_path.exists():
+        return {}
+    rows = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     out, full = {}, {}
-    for r in rows:  # 正式运行（不带 --tag 的敏感性运行）中，同一流域取最后一次成功运行；含补充层底座（--bases 含逗号）的运行优先
-        c = r["命令"].split()
-        if c[0].startswith("s03_") and r["退出码"] == 0 and "--tag" not in c:
+    for r in rows:
+        c = r.get("command", "").split()
+        if len(c) >= 2 and c[0].endswith("03_build_and_audit_network.py") and r.get("exit_code") == 0 and "--tag" not in c:
             out[c[1]] = r
             if "--bases" in c and "," in c[c.index("--bases") + 1]:
                 full[c[1]] = r
@@ -41,11 +102,16 @@ def bin_share(df, col="ERR_BIN"):
     n = len(df)
     c = df[col].value_counts()
     d = {f"n_{b}": int(c.get(b, 0)) for b in BIN_ORDER}
-    m = df[col] != "未匹配"
-    d.update({"n": n, "匹配数": int(m.sum()),
-              "≤5%占比": (df[col] == "≤5%").sum() / n if n else np.nan,
-              "≤10%占比": df[col].isin(["≤5%", "5–10%"]).sum() / n if n else np.nan,
-              "≤20%占比": df[col].isin(["≤5%", "5–10%", "10–20%"]).sum() / n if n else np.nan})
+    m = df[col] != "unmatched"
+    d.update(
+        {
+            "n": n,
+            "matched": int(m.sum()),
+            "share_le5": (df[col] == "<=5%").sum() / n if n else np.nan,
+            "share_le10": df[col].isin(["<=5%", "5-10%"]).sum() / n if n else np.nan,
+            "share_le20": df[col].isin(["<=5%", "5-10%", "10-20%"]).sum() / n if n else np.nan,
+        }
+    )
     return d
 
 
@@ -55,183 +121,211 @@ def copy_net(src, dst, extra_units=None, layer="units"):
         if (src / f).exists():
             shutil.copy2(src / f, dst / f)
     if extra_units is not None:
-        # 2026-10-30：单元不再随成品分发几何（HydroBASINS 适用 HydroSHEDS v1 许可，不能以 CC BY 4.0 再授权），
-        # 只发编码表；几何由用户自行下载 HydroBASINS 与 CGAZ 后用 3_代码/s07_重建单元几何.py 重建
         u = gpd.read_file(extra_units, layer=layer, ignore_geometry=True)
-        u[UNIT_COLS].to_csv(dst / "单元表.csv", index=False, encoding="utf-8-sig")
-
-
-UNIT_COLS = ["UNIT_CODE", "UNIT_NAME", "ZONE", "HB_LEVEL", "ADM2_ID", "ISO3", "ADM_LEVEL", "GB_LICENSE", "SHARE_ALIKE", "AREA_KM2"]
+        u[UNIT_COLS].to_csv(dst / "unit_codes.csv", index=False, encoding="utf-8")
 
 
 def edge_agree(a, b):
-    """同一节点集两套网络的弃水逐边一致率（以 a 为基准，比较 UP_UID → DOWN_UID）。"""
-    da = pd.read_csv(a / "弃水DAG.csv"); db = pd.read_csv(b / "弃水DAG.csv")
+    """Compare edge-by-edge UP_UID -> DOWN_UID agreement between two spill_dag.csv tables."""
+    da = pd.read_csv(a / "spill_dag.csv", dtype=str)
+    db = pd.read_csv(b / "spill_dag.csv", dtype=str)
     m = da.merge(db[["UP_UID", "DOWN_UID"]], on="UP_UID", how="left", suffixes=("", "_B"))
     return float((m.DOWN_UID == m.DOWN_UID_B).mean()), int(len(m))
 
 
-# HydroSHEDS v1 许可附件 B 规定的署名声明（原文照录，HydroSHEDS_TechDoc_v1_4.pdf 第 29 页）
-HYDROSHEDS_NOTICE = ("This product [R3 core-12 configuration-semantic river networks] incorporates data from the HydroSHEDS version 1 "
-                     "database which is © World Wildlife Fund, Inc. (2006-2022) and has been used herein under license. WWF has not "
-                     "evaluated the data as altered and incorporated within [R3 core-12 configuration-semantic river networks], and "
-                     "therefore gives no warranty regarding its accuracy, completeness, currency or suitability for any particular purpose. "
-                     "Portions of the HydroSHEDS v1 database incorporate data which are the intellectual property rights of © USGS "
-                     "(2006-2008), NASA (2000-2005), ESRI (1992-1998), CIAT (2004-2006), UNEP-WCMC (1993), WWF (2004), Commonwealth of "
-                     "Australia (2007), and Her Royal Majesty and the British Crown and are used under license. The HydroSHEDS v1 database "
-                     "and more information are available at https://www.hydrosheds.org.")
-
-# 2026-11-05：第 2 条与署名清单补记 HydroBASINS lev12 ENDO 字段用途（用户 2026-11-05 批准）。
-# 2026-11-04：同步 2026-11-03 按 HydroSHEDS 书面授权更新后的文本（原由 R3 4_验证/许可更新前备份_20261103/lic_update.py 手工改写成品），原地重跑不再回退
-LICENSE_MAIN = f"""R3 主数据层成品（核心 12 流域配置语义网络）许可说明（2026-11-03 按 HydroSHEDS 书面授权更新；2026-10-30 按许可核对结果修订）
-
-1. 本目录不含 HydroSHEDS（HydroRIVERS / HydroBASINS）的几何。单元只给编码表 单元表.csv（ZONE = HydroBASINS HYBAS_ID，
-   ADM2_ID = geoBoundaries CGAZ shapeID）；几何请自行下载 HydroBASINS v1c 与 geoBoundaries CGAZ 后，用代码仓库中的
-   s07_重建单元几何.py 重建。
-2. 网络（nodes.gpkg、弃水DAG.csv、河网分支.csv、降重决策.csv、审计.json）由 GEDTM（CC BY 4.0）条件化底座派生，
-   底座在条件化时烧切了 HydroRIVERS 河线；节点为 GDW v1.0 坝点（CC BY 4.0）与底座派生的分区出口。
-   2026-11-03 起：海面取 HydroBASINS lev01 陆地面之外为海（coastline）；内流流域与次级内流末端（HydroRIVERS ENDORHEIC 判定）的
-   终端汇取自 HydroLAKES 湖面（CC BY 4.0）或末端点。以上 HydroSHEDS / HydroLAKES 数据只用于条件化，不随本目录分发。
-   2026-11-04 起：次级终端汇另按 HydroBASINS v1c lev12 的 ENDO 字段判定（末端点落在 ENDO = 2，即内流区汇单元内的 HydroRIVERS 末端），
-   同样只用于条件化，不随本目录分发。
-3. 发布许可：本目录按 CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）发布。HydroSHEDS v1 许可
-   （HydroSHEDS_TechDoc_v1_4.pdf 附录 A）本身不允许以 CC BY 再授权其许可材料；本目录中的 HydroSHEDS 衍生部分按 CC BY 4.0 发布，
-   依据是 WWF / HydroSHEDS 团队（Dr. B. Lehner）2026-11-03 的书面同意（回信原文存档：R3 任务
-   1_需求与资料/许可原文/HydroSHEDS授权回信_20261103.md）。该同意不包括再分发 HydroSHEDS 原始栅格或矢量层；
-   使用者须自行获取 HydroSHEDS 产品并遵守其许可。按授权条件，逐字附上 HydroSHEDS 附件 B（Exhibit B）署名声明：
-
-{HYDROSHEDS_NOTICE}
-
-The scientific citation for the HydroSHEDS version 1 database is: Lehner, B., Verdin, K., Jarvis, A. (2008): New global hydrography derived from spaceborne elevation data. Eos, Transactions, AGU, 89(10): 93-94.
-HydroRIVERS / HydroBASINS: Lehner, B., Grill, G. (2013): Global river hydrography and network routing: baseline data and new approaches to study the world's large river systems. Hydrological Processes, 27(15): 2171-2186. doi:10.1002/hyp.9740
-
-4. 其他上游数据署名与逐国 ADM2 源许可见同目录 署名清单.md；许可核对依据见 4_验证/许可核对表.csv（阅读结论，不构成法律意见）。
-"""
-
-
 def attribution(units_gpkg, layer="units"):
     u = gpd.read_file(units_gpkg, layer=layer, ignore_geometry=True)
-    lic = u.groupby(["ISO3", "GB_LICENSE"]).size().reset_index(name="单元数")
-    lines = ["# 署名清单（上游数据）", "",
-             "| 数据 | 用途 | 引用 / DOI | 许可（2026-10-30 核对） |", "|---|---|---|---|",
-             "| GEDTM v1.2（240 m） | DEM 条件化底座 | Ho et al. 2025, PeerJ, doi:10.7717/peerj.19673；数据 doi:10.5281/zenodo.18887460 | CC BY 4.0 |",
-             "| HydroRIVERS v1.0 | 河流烧切与分级（ORD_STRA、ORD_CLAS、MAIN_RIV）、出口点 | Lehner & Grill 2013, Hydrol. Process., doi:10.1002/hyp.9740 | HydroSHEDS v1 License Agreement；衍生网络经 HydroSHEDS 团队 2026-11-03 书面同意按 CC BY 4.0 发布，须逐字附附件 B 署名声明（见 LICENSE.txt） |",
-             "| HydroBASINS v1c | 分区（ZONE）与单元编码；lev01 陆地面用于海面判定（coastline，只用于条件化）；lev12 ENDO 字段用于次级终端汇判定（ENDO = 2 内流区汇，2026-11-04 起，只用于条件化）；几何不随本目录分发 | 同上 | 同上 |",
-             "| HydroLAKES v1.0 | 内流终端湖面（只用于条件化） | Messager et al. 2016, Nat. Commun. 7:13603, doi:10.1038/ncomms13603 | CC BY 4.0（R3 许可核对表第 5 行，原文 HydroLAKES_TechDoc_v10.pdf §4.1） |",
-             "| GDW v1.0 | 水库节点（CATCH_SKM、CAP_MCM） | Lehner et al. 2024, Sci. Data 11:1069, doi:10.1038/s41597-024-03752-9 | CC BY 4.0 |",
-             "| geoBoundaries CGAZ | 单元的行政细分编码（ShareAlike 国家除外） | Runfola et al. 2020, PLOS ONE, doi:10.1371/journal.pone.0231866 | 合成层 CC BY 4.0；逐国源许可见下表 |",
-             "", "## 单元编码涉及的逐国 ADM 源许可", "", "| ISO3 | 源许可 | 单元数 |", "|---|---|---|"]
-    lines += [f"| {r.ISO3 or '—'} | {r.GB_LICENSE} | {r.单元数} |" for r in lic.itertuples()]
-    lines += ["", "逐国结论（4_验证/许可核对表.csv）：Etalab 2.0 原文明示兼容 CC BY；swisstopo（须注明 ©swisstopo）、"
-              "DL-DE-BY 2.0（须按 dl-de/by-2-0 格式注记来源并注明改动）、OGL-Canada 2.0（须加其署名声明）、"
-              "CC BY 3.0 / 3.0 IGO（改编作品须保留原署名并标注改动）均只有署名义务，按阅读结论视为兼容；"
-              "源许可要求相同方式共享的国家（AUT、BEL、LUX、IND、LIE）不在本层细分。",
-              "", "swisstopo 署名：©swisstopo。DL-DE 署名：© BKG (Bundesamt für Kartographie und Geodäsie)，dl-de/by-2-0，数据已裁剪与重组。"
-              "OGL-Canada 署名：Contains information licensed under the Open Government Licence – Canada。"]
+    lic = u.groupby(["ISO3", "GB_LICENSE"]).size().reset_index(name="unit_count")
+    lines = [
+        "# Upstream Attribution Summary",
+        "",
+        "| Dataset | Role | Citation / DOI | License |",
+        "|---|---|---|---|",
+        "| GEDTM30 v1.2 (240 m) | Base DEM for conditioning | Ho et al. (2025), PeerJ, doi:10.7717/peerj.19673; doi:10.5281/zenodo.18887460 | CC BY 4.0 |",
+        "| HydroRIVERS v1.0 | Graded stream burning and basin mouth identification | Lehner & Grill (2013), Hydrol. Process., doi:10.1002/hyp.9740 | HydroSHEDS v1 (derived networks under CC BY 4.0 per 2026-11-03 permission; Exhibit B in LICENSE.txt) |",
+        "| HydroBASINS v1c | Zones, unit codes, level-1 coastline, level-12 ENDO=2 sinks (geometries not redistributed) | Lehner & Grill (2013) | Same as above |",
+        "| HydroLAKES v1.0 | Endorheic terminal lake sinks (conditioning only) | Messager et al. (2016), Nat. Commun. 7:13603, doi:10.1038/ncomms13603 | CC BY 4.0 |",
+        "| GDW v1.0 | Reservoir nodes (CATCH_SKM, CAP_MCM) | Lehner et al. (2024), Sci. Data 11:1069, doi:10.1038/s41597-024-03752-9 | CC BY 4.0 |",
+        "| geoBoundaries CGAZ | Administrative unit codes (ShareAlike countries omitted from Main Layer) | Runfola et al. (2020), PLOS ONE, doi:10.1371/journal.pone.0231866 | Composite CC BY 4.0; per-country terms below |",
+        "",
+        "## Per-Country ADM Source Licenses",
+        "",
+        "| ISO3 | Source License | Units |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {r.ISO3 or '-'} | {r.GB_LICENSE} | {r.unit_count} |" for r in lic.itertuples()]
+    lines += [
+        "",
+        "Attribution notices: swisstopo (©swisstopo); DL-DE-BY 2.0 (© BKG, dl-de/by-2-0, modified); "
+        "OGL-Canada 2.0 (Contains information licensed under the Open Government Licence - Canada). "
+        "Countries with ShareAlike ADM2 source licenses (AUT, BEL, LUX, IND, LIE) are omitted from the "
+        "Main Data Layer and isolated in Supplementary Layer C.",
+    ]
     return "\n".join(lines) + "\n"
 
 
-def main():
-    bt = C.basin_table()
+def main() -> None:
+    bt = C.basin_table(extra=True, load_geometry=False)
     pk = peaks()
     hold_all, res_all, diag_all, struct_rows, sens_rows, strata_rows = [], [], [], [], [], []
     R = C.RESULT
+    R.mkdir(parents=True, exist_ok=True)
+
     for b in bt.itertuples():
         d = C.WORK / b.key
-        if not (d / "运行记录_HR.json").exists():
-            print(f"跳过 {b.key}：未运行"); continue
-        rec = json.loads((d / "运行记录_HR.json").read_text(encoding="utf-8"))
-        # ---- 验证表 ----
-        if (d / "验证_HR_留出站点.csv").exists():
-            h = pd.read_csv(d / "验证_HR_留出站点.csv")
-            hold_all.append(h)
-        rv = pd.read_csv(d / "验证_HR_水库.csv"); res_all.append(rv)
-        dg = pd.read_csv(d / "建网节点吸附诊断.csv"); diag_all.append(dg)
-        # ---- 结构指标（main 一行，附 sta 关键项） ----
-        m, s = rec["方案"]["main"], rec["方案"].get("sta", {})
-        cond = rec["条件化"]
+        if not (d / "run_record_HR.json").exists():
+            print(f"Skipping {b.key}: run_record_HR.json not found")
+            continue
+        rec = json.loads((d / "run_record_HR.json").read_text(encoding="utf-8"))
+        if (d / "validation_HR_holdout_gauges.csv").exists():
+            hold_all.append(pd.read_csv(d / "validation_HR_holdout_gauges.csv"))
+        rv = pd.read_csv(d / "validation_HR_reservoirs.csv")
+        res_all.append(rv)
+        diag_all.append(pd.read_csv(d / "build_node_snapping_diagnostics.csv"))
+
+        m, s = rec["scenarios"]["main"], rec["scenarios"].get("sta", {})
+        cond = rec["conditioning"]
         p = pk.get(b.key, {})
-        row = {"流域": b.key, "basin_id": b.basin_id, "流域面积km2": b.sub_area_km2, "HB层级": None,
-               "网格行列": "×".join(map(str, cond["网格"])), "有效陆地像元": cond["有效陆地像元"],
-               "HydroRIVERS纳入阈值": rec["河流"]["纳入阈值ORD_STRA≥"], "河段数": rec["河流"]["HydroRIVERS段数"],
-               "加墙像元": cond["流域边界加墙像元"], "出口豁免像元": cond.get("出口豁免像元"),
-               **{f"main_{k}": (json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v) for k, v in m.items()},
-               **{f"sta_{k}": s.get(k) for k in ("输入节点数", "保留节点数", "解析率", "DAG无环", "DAG出度≤1", "像元守恒",
-                                                 "逐单元守恒", "入海终点数", "内陆汇终点数", "门槛全部通过")},
-               "出口_最大汇流面积/HydroRIVERS": rec["出口核对"]["面积比"], "出口_距HydroRIVERS出口末端km": rec["出口核对"]["距HydroRIVERS出口末端km"],
-               "HR底座总耗时秒": rec["总耗时秒"], "峰值内存GB_整流域进程": p.get("峰值GB"), "进程耗时秒_含补充层": p.get("耗时秒"),
-               "磁盘GB_HR": sum(rec["磁盘GB_本底座目录"].values())}
+        row = {
+            "basin": b.key,
+            "basin_id": b.basin_id,
+            "basin_area_km2": b.area_km2,
+            "hb_level": None,
+            "grid_shape": "x".join(map(str, cond["grid_shape"])),
+            "valid_land_pixels": cond["valid_land_pixels"],
+            "min_strahler_order": rec["rivers"]["min_strahler_order"],
+            "river_segments": rec["rivers"]["hydrorivers_segments"],
+            "boundary_wall_pixels": cond["boundary_wall_pixels"],
+            "mouth_exempt_pixels": cond.get("mouth_exempt_pixels"),
+            **{f"main_{k}": (json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v) for k, v in m.items()},
+            **{
+                f"sta_{k}": s.get(k)
+                for k in (
+                    "input_node_count",
+                    "retained_node_count",
+                    "resolved_rate",
+                    "dag_acyclic",
+                    "dag_out_deg_le1",
+                    "pixel_conserved",
+                    "per_unit_conserved",
+                    "sea_terminal_count",
+                    "sink_terminal_count",
+                    "all_gates_passed",
+                )
+            },
+            "outlet_area_ratio": rec["outlet_check"]["area_ratio"],
+            "outlet_dist_to_hydrorivers_km": rec["outlet_check"]["dist_to_hydrorivers_mouth_km"],
+            "hr_total_elapsed_sec": rec["total_elapsed_sec"],
+            "peak_memory_gb": p.get("peak_gb"),
+            "process_elapsed_sec": p.get("elapsed_sec"),
+            "disk_gb_hr": sum(rec["disk_gb_base_dirs"].values()),
+        }
         u = gpd.read_file(d / "units.gpkg", layer="units", columns=["HB_LEVEL"], ignore_geometry=True)
-        row["HB层级"] = int(u.HB_LEVEL.iloc[0])
+        row["hb_level"] = int(u.HB_LEVEL.iloc[0])
         for bn in ("GRIT", "OSM"):
-            f = d / f"运行记录_{bn}.json"
-            row[f"磁盘GB_{bn}"] = sum(json.loads(f.read_text(encoding="utf-8"))["磁盘GB_本底座目录"].values()) if f.exists() else None
+            f = d / f"run_record_{bn}.json"
+            row[f"disk_gb_{bn.lower()}"] = sum(json.loads(f.read_text(encoding="utf-8"))["disk_gb_base_dirs"].values()) if f.exists() else None
         struct_rows.append(row)
+
         for sc in ("cap1", "main", "cap100"):
-            if sc in rec["方案"]:
-                x = rec["方案"][sc]
+            if sc in rec["scenarios"]:
+                x = rec["scenarios"][sc]
                 th = {"cap1": 1, "main": 10, "cap100": 100}[sc]
                 rs = rv[(rv.CAP_MCM >= th) & (rv.INSTREAM == "Instream")]
-                sens_rows.append({"流域": b.key, "库容门槛MCM": th, "建网输入节点数": x["输入节点数"], "保留节点数": x["保留节点数"],
-                                  "解析率": x["解析率"], "DAG无环": x["DAG无环"], "像元守恒": x["像元守恒"],
-                                  "门槛全部通过": x["门槛全部通过"], "河网分支数": x["河网分支数"],
-                                  "水库验证n(Instream)": len(rs), **{f"水库{k}": v for k, v in bin_share(rs).items() if "占比" in k}})
-        # ---- 打包：主数据层 ----
-        dst = R / "网络_主数据层" / b.key
+                sens_rows.append(
+                    {
+                        "basin": b.key,
+                        "capacity_threshold_mcm": th,
+                        "input_node_count": x["input_node_count"],
+                        "retained_node_count": x["retained_node_count"],
+                        "resolved_rate": x["resolved_rate"],
+                        "dag_acyclic": x["dag_acyclic"],
+                        "pixel_conserved": x["pixel_conserved"],
+                        "all_gates_passed": x["all_gates_passed"],
+                        "river_branch_count": x["river_branch_count"],
+                        "reservoir_eval_n_instream": len(rs),
+                        **{f"reservoir_{k}": v for k, v in bin_share(rs).items() if k.startswith("share_")},
+                    }
+                )
+
+        # Package Main Data Layer
+        dst = R / "main_data_layer" / b.key
         copy_net(d / "HR_main", dst, d / "units.gpkg", "units")
         (dst / "LICENSE.txt").write_text(LICENSE_MAIN, encoding="utf-8")
-        (dst / "署名清单.md").write_text(attribution(d / "units.gpkg"), encoding="utf-8")
-        # ---- 打包：补充层 + 差异表 ----
+        (dst / "ATTRIBUTION.md").write_text(attribution(d / "units.gpkg"), encoding="utf-8")
+
+        # Package Supplementary Diagnostic Layers + comparison table
         diffs = []
-        sup = R / "网络_补充层" / b.key
-        hm = pd.read_csv(d / "验证_HR_留出站点.csv") if (d / "验证_HR_留出站点.csv").exists() else None
-        for bn, sub, lic in (("GRIT", "A_GRIT", "CC BY-NC 4.0（GRIT v1.0，Wortmann et al. 2025, doi:10.5281/zenodo.17435232）；只限非商业使用"),
-                             ("OSM", "B_OSM", "ODbL 1.0（© OpenStreetMap contributors）；派生数据库须以 ODbL 共享")):
-            if not (d / f"运行记录_{bn}.json").exists():
+        sup = R / "supplementary_layers" / b.key
+        hm = pd.read_csv(d / "validation_HR_holdout_gauges.csv") if (d / "validation_HR_holdout_gauges.csv").exists() else None
+        for bn, sub, lic in (
+            ("GRIT", "Layer_A_GRIT", "CC BY-NC 4.0 (GRIT v1.0, Wortmann et al., 2025, doi:10.5281/zenodo.17435232); non-commercial use only"),
+            ("OSM", "Layer_B_OSM", "ODbL 1.0 (© OpenStreetMap contributors); share-alike obligations apply"),
+        ):
+            if not (d / f"run_record_{bn}.json").exists():
                 continue
-            r2 = json.loads((d / f"运行记录_{bn}.json").read_text(encoding="utf-8"))
+            r2 = json.loads((d / f"run_record_{bn}.json").read_text(encoding="utf-8"))
             copy_net(d / f"{bn}_main", sup / sub, d / "units.gpkg", "units")
-            (sup / sub / "LICENSE.txt").write_text(f"补充层 {sub}：主数据层四件套之外叠加 {bn} 线要素烧切后重建的网络。\n许可：{lic}。\n"
-                                                    "其余上游数据署名同 ../../../网络_主数据层/<流域>/署名清单.md；HydroSHEDS 衍生部分"
-                                                    "（单元编码、HydroRIVERS 烧切）的许可与署名声明同主数据层 LICENSE.txt 第 1–3 条。\n",
-                                                    encoding="utf-8")
+            (sup / sub / "LICENSE.txt").write_text(
+                f"Supplementary diagnostic layer {sub}: network rebuilt with {bn} vectors added during conditioning.\n"
+                f"License: {lic}.\n"
+                "Must remain isolated from the CC BY 4.0 Main Data Layer. Verbatim HydroSHEDS Exhibit B attribution\n"
+                "and upstream citations match the Main Data Layer LICENSE.txt.\n",
+                encoding="utf-8",
+            )
             agree, n = edge_agree(d / "HR_main", d / f"{bn}_main")
-            dd = {"补充层": sub, "弃水逐边一致率(相对主数据层)": agree, "比较边数": n}
-            for k in ("解析率", "门槛全部通过", "像元守恒", "河网分支数", "入海终点数"):
-                dd[f"主_{k}"], dd[f"补_{k}"] = m[k], r2["方案"]["main"][k]
-            dd["主_出口面积比"], dd["补_出口面积比"] = rec["出口核对"]["面积比"], r2["出口核对"]["面积比"]
-            if hm is not None and (d / f"验证_{bn}_留出站点.csv").exists():
-                hs = pd.read_csv(d / f"验证_{bn}_留出站点.csv")
-                for tag, df in (("主", hm), ("补", hs)):
+            dd = {"layer": sub, "spill_edge_agreement_vs_main": agree, "edges_compared": n}
+            for k in ("resolved_rate", "all_gates_passed", "pixel_conserved", "river_branch_count", "sea_terminal_count"):
+                dd[f"main_{k}"], dd[f"supp_{k}"] = m[k], r2["scenarios"]["main"][k]
+            dd["main_outlet_area_ratio"] = rec["outlet_check"]["area_ratio"]
+            dd["supp_outlet_area_ratio"] = r2["outlet_check"]["area_ratio"]
+            if hm is not None and (d / f"validation_{bn}_holdout_gauges.csv").exists():
+                hs = pd.read_csv(d / f"validation_{bn}_holdout_gauges.csv")
+                for tag, df in (("main", hm), ("supp", hs)):
                     bs = bin_share(df)
-                    dd[f"{tag}_留出≤10%占比"], dd[f"{tag}_留出≤20%占比"] = bs["≤10%占比"], bs["≤20%占比"]
-                    dd[f"{tag}_留出|误差|中位数"] = float(df.REL_ERR.abs().median())
-                mm = hm[["NODE_UID", "REL_ERR"]].merge(hs[["NODE_UID", "REL_ERR"]], on="NODE_UID", suffixes=("_主", "_补"))
-                dd["留出站|误差|变小数"] = int((mm.REL_ERR_补.abs() < mm.REL_ERR_主.abs() - 1e-9).sum())
-                dd["留出站|误差|变大数"] = int((mm.REL_ERR_补.abs() > mm.REL_ERR_主.abs() + 1e-9).sum())
-            rs = pd.read_csv(d / f"验证_{bn}_水库.csv")
-            dd["主_水库≤10%占比"] = bin_share(rv)["≤10%占比"]; dd["补_水库≤10%占比"] = bin_share(rs)["≤10%占比"]
+                    dd[f"{tag}_holdout_le10"], dd[f"{tag}_holdout_le20"] = bs["share_le10"], bs["share_le20"]
+                    dd[f"{tag}_holdout_median_abs_err"] = float(df.REL_ERR.abs().median())
+                mm = hm[["NODE_UID", "REL_ERR"]].merge(hs[["NODE_UID", "REL_ERR"]], on="NODE_UID", suffixes=("_main", "_supp"))
+                dd["holdout_improved_count"] = int((mm.REL_ERR_supp.abs() < mm.REL_ERR_main.abs() - 1e-9).sum())
+                dd["holdout_degraded_count"] = int((mm.REL_ERR_supp.abs() > mm.REL_ERR_main.abs() + 1e-9).sum())
+            rs = pd.read_csv(d / f"validation_{bn}_reservoirs.csv")
+            dd["main_reservoir_le10"] = bin_share(rv)["share_le10"]
+            dd["supp_reservoir_le10"] = bin_share(rs)["share_le10"]
             diffs.append(dd)
+
         if (d / "HR_full").exists():
-            copy_net(d / "HR_full", sup / "C_ADM2", d / "units.gpkg", "units_full")
+            copy_net(d / "HR_full", sup / "Layer_C_ShareAlike_ADM", d / "units.gpkg", "units_full")
             uf = gpd.read_file(d / "units.gpkg", layer="units_full", ignore_geometry=True)
             sa = uf[uf.SHARE_ALIKE].groupby(["ISO3", "GB_LICENSE"]).size()
-            (sup / "C_ADM2" / "LICENSE.txt").write_text(
-                "补充层 C：主数据层节点 + 完整 geoBoundaries ADM2 细分单元重算的河网分支。\n"
-                "含源许可要求相同方式共享的国家：\n" + "\n".join(f"  {i} {l}：{n} 个单元" for (i, l), n in sa.items()) +
-                "\n本层沿用对应国家的源许可（相同方式共享）。单元只给编码表 单元表.csv（不含几何）；"
-                "HydroSHEDS 衍生部分的许可与署名声明同主数据层 LICENSE.txt 第 1–3 条。\n", encoding="utf-8")
+            (sup / "Layer_C_ShareAlike_ADM" / "LICENSE.txt").write_text(
+                "Supplementary diagnostic layer C: Main Data Layer nodes with full geoBoundaries ADM2 subdivisions.\n"
+                "Countries carrying ShareAlike source licenses:\n"
+                + "\n".join(f"  {i} {l}: {n} units" for (i, l), n in sa.items())
+                + "\nMust remain isolated from the CC BY 4.0 Main Data Layer. Geometry-free unit_codes.csv only.\n",
+                encoding="utf-8",
+            )
             agree, n = edge_agree(d / "HR_main", d / "HR_full")
-            f = rec["方案"]["full"]
-            diffs.append({"补充层": "C_ADM2", "弃水逐边一致率(相对主数据层)": agree, "比较边数": n,
-                          "主_河网分支数": m["河网分支数"], "补_河网分支数": f["河网分支数"],
-                          "主_单元数": m["单元数"], "补_单元数": f["单元数"], "主_像元守恒": m["像元守恒"], "补_像元守恒": f["像元守恒"]})
+            f = rec["scenarios"]["full"]
+            diffs.append(
+                {
+                    "layer": "Layer_C_ShareAlike_ADM",
+                    "spill_edge_agreement_vs_main": agree,
+                    "edges_compared": n,
+                    "main_river_branch_count": m["river_branch_count"],
+                    "supp_river_branch_count": f["river_branch_count"],
+                    "main_unit_count": m["unit_count"],
+                    "supp_unit_count": f["unit_count"],
+                    "main_pixel_conserved": m["pixel_conserved"],
+                    "supp_pixel_conserved": f["pixel_conserved"],
+                }
+            )
         if diffs:
             sup.mkdir(parents=True, exist_ok=True)
-            pd.DataFrame(diffs).to_csv(sup / "差异表.csv", index=False, encoding="utf-8-sig")
-        # ---- 站点节点版（内部）：去掉站点名称、坐标与上报面积 ----
+            pd.DataFrame(diffs).to_csv(sup / "layer_comparison.csv", index=False, encoding="utf-8")
+
+        # Internal gauge-node network (strip restricted gauge names, coordinates, and reported areas)
         if (d / "HR_sta").exists():
-            dst = R / "网络_站点节点版_内部" / b.key
+            dst = R / "internal_gauge_node_networks" / b.key
             copy_net(d / "HR_sta", dst)
             n = gpd.read_file(dst / "nodes.gpkg")
             st = n.NODE_TYPE == "NATURAL_SECTION"
@@ -241,68 +335,116 @@ def main():
             n = n.drop(columns="geometry")
             n.loc[st, ["LON", "LAT"]] = np.nan
             (dst / "nodes.gpkg").unlink()
-            n.to_csv(dst / "nodes.csv", index=False, encoding="utf-8-sig")
-            (dst / "README.txt").write_text("内部文件，不对外发布：节点含 GSIM/GRDC/ADHI 站点 ID（GRDC 禁止再分发其目录）。\n"
-                                            "站点行已去掉名称、坐标与上报面积；网络拓扑见 弃水DAG.csv / 河网分支.csv。\n", encoding="utf-8")
-    # ---- 汇总表 ----
-    H = pd.concat(hold_all, ignore_index=True)
-    H.drop(columns=["AREA_KM2"]).to_csv(R / "站点面积验证_留出.csv", index=False, encoding="utf-8-sig")
-    rv = pd.concat(res_all, ignore_index=True)
+            n.to_csv(dst / "nodes.csv", index=False, encoding="utf-8")
+            (dst / "README.txt").write_text(
+                "Internal evaluation archive (not for public redistribution): contains GSIM/GRDC/ADHI gauge IDs.\n"
+                "Gauge names, coordinates, and reported areas have been stripped.\n",
+                encoding="utf-8",
+            )
+
+    if not struct_rows:
+        print("No completed basin runs found under", C.WORK)
+        return
+
+    H = pd.concat(hold_all, ignore_index=True) if hold_all else pd.DataFrame()
+    if len(H):
+        H.drop(columns=["AREA_KM2"], errors="ignore").to_csv(R / "holdout_gauge_area_validation.csv", index=False, encoding="utf-8")
+    rv_all = pd.concat(res_all, ignore_index=True)
     for th in (1, 10, 100):
-        rv[f"CAP≥{th}"] = rv.CAP_MCM >= th
-    rv.to_csv(R / "水库面积验证.csv", index=False, encoding="utf-8-sig")
-    pd.concat(diag_all, ignore_index=True).to_csv(R / "建网节点吸附诊断.csv", index=False, encoding="utf-8-sig")
-    pd.DataFrame(struct_rows).to_csv(R / "网络结构指标.csv", index=False, encoding="utf-8-sig")
-    pd.DataFrame(sens_rows).to_csv(R / "库容门槛敏感性.csv", index=False, encoding="utf-8-sig")
-    # 分层统计：逐流域 × 分层（含"全部"），留出站 主口径与 MAXACC 对照
-    for (k, stt), df in list(H.groupby(["流域", "STRATUM"])) + [((k, "全部"), df) for k, df in H.groupby("流域")]:
-        r = {"流域": k, "分层": stt, **bin_share(df), "|误差|中位数": float(df.REL_ERR.abs().median()),
-             "吸附距离中位数m": float(df.SNAP_DIST_M.median()), "吸附距离P90m": float(df.SNAP_DIST_M.quantile(0.9)),
-             "MAXACC_≤10%占比": bin_share(df, "ERR_BIN_MAXACC")["≤10%占比"],
-             "MAXACC_吸附距离中位数m": float(df.SNAP_DIST_M_MAXACC.median())}
-        strata_rows.append(r)
-    for stt, df in list(H.groupby("STRATUM")) + [("全部", H)]:
-        strata_rows.append({"流域": "合计(11流域)", "分层": stt, **bin_share(df), "|误差|中位数": float(df.REL_ERR.abs().median()),
-                            "吸附距离中位数m": float(df.SNAP_DIST_M.median()), "吸附距离P90m": float(df.SNAP_DIST_M.quantile(0.9)),
-                            "MAXACC_≤10%占比": bin_share(df, "ERR_BIN_MAXACC")["≤10%占比"],
-                            "MAXACC_吸附距离中位数m": float(df.SNAP_DIST_M_MAXACC.median())})
-    pd.DataFrame(strata_rows).to_csv(R / "面积误差分层统计.csv", index=False, encoding="utf-8-sig")
-    # ---- 地貌类型汇总 ----
-    typ = {}
-    for b in bt.itertuples():
-        rec_s = str(b.recommended)
-        typ[b.key] = {"三角洲": b.delta == "是", "平原运河": b.canal_plain == "是", "山区": "山区" in rec_s,
-                      "干旱区": (b.arid_flag == "是") or ("干旱" in rec_s)}
-    S = pd.DataFrame(struct_rows).set_index("流域")
-    rows = []
-    groups = {t: [k for k, v in typ.items() if v[t]] for t in ("三角洲", "平原运河", "山区", "干旱区")}
-    groups["三角洲且平原运河"] = [k for k, v in typ.items() if v["三角洲"] and v["平原运河"]]
-    groups["其余(非三角洲且非平原运河)"] = [k for k, v in typ.items() if not v["三角洲"] and not v["平原运河"]]
-    rv10 = rv[rv["CAP≥10"] & (rv.INSTREAM == "Instream")]
-    for g, ks in groups.items():
-        h = H[H["流域"].isin(ks)]
-        r_ = rv10[rv10["流域"].isin(ks)]
-        rr = {"地貌类型": g, "流域": "、".join(ks), "流域数": len(ks),
-              "留出站数": len(h), **{f"留出{k}": v for k, v in bin_share(h).items() if "占比" in k},
-              "留出|误差|中位数": float(h.REL_ERR.abs().median()) if len(h) else np.nan,
-              "留出_<5000_≤10%占比": bin_share(h[h.STRATUM == "<5000"])["≤10%占比"],
-              "留出_≥5000_≤10%占比": bin_share(h[h.STRATUM == "≥5000"])["≤10%占比"],
-              "水库数(CAP≥10,Instream)": len(r_), **{f"水库{k}": v for k, v in bin_share(r_).items() if "占比" in k},
-              "解析率均值": float(S.loc[[k for k in ks if k in S.index], "main_解析率"].mean()),
-              "门槛全过流域数": int(S.loc[[k for k in ks if k in S.index], "main_门槛全部通过"].sum())}
-        rows.append(rr)
-    G = pd.DataFrame(rows)
-    # 检验：三角洲且平原运河 vs 其余，留出站 |相对误差|（匹配站），Mann–Whitney U 单侧（前者更大）
-    a = H[H["流域"].isin(groups["三角洲且平原运河"]) & H.MATCHED].REL_ERR.abs()
-    c = H[H["流域"].isin(groups["其余(非三角洲且非平原运河)"]) & H.MATCHED].REL_ERR.abs()
-    u = stats.mannwhitneyu(a, c, alternative="greater")
-    G["检验"] = ""
-    G.loc[G["地貌类型"] == "三角洲且平原运河", "检验"] = (f"Mann–Whitney U 单侧（|误差| 大于'其余'组）：U={u.statistic:.0f}, "
-                                                    f"p={u.pvalue:.3g}, n={len(a)} vs {len(c)}")
-    G.to_csv(R / "地貌类型汇总.csv", index=False, encoding="utf-8-sig")
-    print(G.to_string())
-    C.dump_json({"地貌判读": typ, "检验": {"U": float(u.statistic), "p": float(u.pvalue), "n_a": len(a), "n_c": len(c)}},
-                C.VERIFY / "s04_地貌检验.json")
+        rv_all[f"CAP_GE_{th}"] = rv_all.CAP_MCM >= th
+    rv_all.to_csv(R / "reservoir_area_validation.csv", index=False, encoding="utf-8")
+    pd.concat(diag_all, ignore_index=True).to_csv(R / "build_node_snapping_diagnostics.csv", index=False, encoding="utf-8")
+    pd.DataFrame(struct_rows).to_csv(R / "network_structural_metrics.csv", index=False, encoding="utf-8")
+    pd.DataFrame(sens_rows).to_csv(R / "reservoir_capacity_sensitivity.csv", index=False, encoding="utf-8")
+
+    if len(H):
+        for (k, stt), df in list(H.groupby(["basin", "STRATUM"])) + [((k, "all"), df) for k, df in H.groupby("basin")]:
+            strata_rows.append(
+                {
+                    "basin": k,
+                    "stratum": stt,
+                    **bin_share(df),
+                    "median_abs_err": float(df.REL_ERR.abs().median()),
+                    "median_snap_dist_m": float(df.SNAP_DIST_M.median()),
+                    "p90_snap_dist_m": float(df.SNAP_DIST_M.quantile(0.9)),
+                    "maxacc_share_le10": bin_share(df, "ERR_BIN_MAXACC")["share_le10"],
+                    "maxacc_median_snap_dist_m": float(df.SNAP_DIST_M_MAXACC.median()),
+                }
+            )
+        for stt, df in list(H.groupby("STRATUM")) + [("all", H)]:
+            strata_rows.append(
+                {
+                    "basin": "total",
+                    "stratum": stt,
+                    **bin_share(df),
+                    "median_abs_err": float(df.REL_ERR.abs().median()),
+                    "median_snap_dist_m": float(df.SNAP_DIST_M.median()),
+                    "p90_snap_dist_m": float(df.SNAP_DIST_M.quantile(0.9)),
+                    "maxacc_share_le10": bin_share(df, "ERR_BIN_MAXACC")["share_le10"],
+                    "maxacc_median_snap_dist_m": float(df.SNAP_DIST_M_MAXACC.median()),
+                }
+            )
+        pd.DataFrame(strata_rows).to_csv(R / "area_error_stratified_summary.csv", index=False, encoding="utf-8")
+
+        typ = {
+            b.key: {
+                "delta": bool(b.delta_flag),
+                "plain_canal": bool(b.is_plain_canal),
+                "mountain": bool(b.mountain_flag),
+                "arid": bool(b.arid_flag),
+            }
+            for b in bt.itertuples()
+        }
+        S = pd.DataFrame(struct_rows).set_index("basin")
+        groups = {t: [k for k, v in typ.items() if v[t]] for t in ("delta", "plain_canal", "mountain", "arid")}
+        groups["irrigated_delta"] = [k for k, v in typ.items() if v["delta"] and v["plain_canal"]]
+        groups["other_basins"] = [k for k, v in typ.items() if not v["delta"] and not v["plain_canal"]]
+        rv10 = rv_all[rv_all["CAP_GE_10"] & (rv_all.INSTREAM == "Instream")]
+        rows = []
+        for g, ks in groups.items():
+            h = H[H["basin"].isin(ks)]
+            r_ = rv10[rv10["basin"].isin(ks)]
+            present = [k for k in ks if k in S.index]
+            rows.append(
+                {
+                    "landscape_group": g,
+                    "basins": "; ".join(ks),
+                    "basin_count": len(ks),
+                    "holdout_gauges": len(h),
+                    **{f"holdout_{k}": v for k, v in bin_share(h).items() if k.startswith("share_")},
+                    "holdout_median_abs_err": float(h.REL_ERR.abs().median()) if len(h) else np.nan,
+                    "holdout_lt5000_le10": bin_share(h[h.STRATUM == "<5000"])["share_le10"],
+                    "holdout_ge5000_le10": bin_share(h[h.STRATUM == ">=5000"])["share_le10"],
+                    "reservoirs_cap_ge10_instream": len(r_),
+                    **{f"reservoir_{k}": v for k, v in bin_share(r_).items() if k.startswith("share_")},
+                    "mean_resolved_rate": float(S.loc[present, "main_resolved_rate"].mean()) if present else np.nan,
+                    "basins_passing_all_gates": int(S.loc[present, "main_all_gates_passed"].sum()) if present else 0,
+                }
+            )
+        G = pd.DataFrame(rows)
+        a = H[H["basin"].isin(groups["irrigated_delta"]) & H.MATCHED].REL_ERR.abs()
+        c = H[H["basin"].isin(groups["other_basins"]) & H.MATCHED].REL_ERR.abs()
+        u_stat = stats.mannwhitneyu(a, c, alternative="greater") if (len(a) and len(c)) else None
+        G["stat_test"] = ""
+        if u_stat is not None:
+            G.loc[G["landscape_group"] == "irrigated_delta", "stat_test"] = (
+                f"One-sided Mann-Whitney U (|err| > other_basins): U={u_stat.statistic:.0f}, "
+                f"p={u_stat.pvalue:.3g}, n={len(a)} vs {len(c)}"
+            )
+        G.to_csv(R / "landscape_type_summary.csv", index=False, encoding="utf-8")
+        print(G.to_string())
+        C.VERIFY.mkdir(parents=True, exist_ok=True)
+        C.dump_json(
+            {
+                "landscape_flags": typ,
+                "mann_whitney_test": (
+                    {"U": float(u_stat.statistic), "p": float(u_stat.pvalue), "n_a": len(a), "n_c": len(c)}
+                    if u_stat is not None
+                    else None
+                ),
+            },
+            C.VERIFY / "stage04_landscape_test.json",
+        )
 
 
 if __name__ == "__main__":

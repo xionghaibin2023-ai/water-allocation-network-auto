@@ -2,7 +2,7 @@
 """F5: Spatial distribution of the 75 disagreeing Yangtze spill edges (Round-5 Scheme A).
 
 Upgrades over v3:
-  - Full-coverage public 240 m DEM (`长江重建_gedtm_c20o3_full/dem_filled.tif`) generating a soft
+  - Full-coverage public 240 m DEM (`yangtze_gedtm_c20o3_full/dem_filled.tif`) generating a soft
     Scheme A warm-ivory multi-directional hillshade (#ECEAE4 -> #FAF9F6 -> #FFFFFF) that covers
     the entire IWHR Yangtze basin including Taihu-Shanghai with zero eastern clipping and zero
     boundary-wall artifact.
@@ -45,10 +45,9 @@ from fig_style_v4 import (
     FS_MIN,
     NEUTRAL,
     OUT,
-    P,
     PDF_OUT,
     PREV,
-    R1,
+    RES_YANGTZE,
     STYLE_MODE,
     W2,
     build_scheme_a_hillshade,
@@ -107,10 +106,10 @@ assert F5_COLORS["struct"] == ENTITY_LOCKS["yangtze_decomp"]["struct"]
 assert F5_COLORS["river"] == ENTITY_LOCKS["hydrology_map"]["river"]
 assert F5_FULL_DEM.exists(), f"Missing full-coverage F5 DEM: {F5_FULL_DEM}"
 
-PKG = P / r"只保留最新版文档\5_结果\长江ROWAS复现包_S16\03_管线_三类Excel"
-NODES_GPKG = PKG / r"2_工作数据\规范节点与路由几何_420.gpkg"
+IWHR_DIR = pathlib.Path(os.environ.get("WAN_RESTRICTED_IWHR_DIR", "./data/restricted_iwhr"))
+NODES_GPKG = IWHR_DIR / "reference_nodes_420.gpkg"
 BASIN_SHP = pathlib.Path(
-    os.environ.get("WAN_YANGTZE_BOUNDARY_SHP", "./data/restricted_iwhr/yangtze_boundary.shp")
+    os.environ.get("WAN_YANGTZE_BOUNDARY_SHP", str(IWHR_DIR / "yangtze_boundary.shp"))
 )
 
 
@@ -119,18 +118,18 @@ def build_figure() -> plt.Figure:
     alb = nodes.crs
     basin = gpd.read_file(BASIN_SHP).to_crs(alb)
     basin_poly = basin.geometry.buffer(0).union_all()
-    riv = gpd.read_file(R1 / "2_中间数据/hyriv_yangtze.gpkg", where="UPLAND_SKM >= 5000")
+    riv = gpd.read_file(RES_YANGTZE / "work" / "hyriv_yangtze.gpkg", where="UPLAND_SKM >= 5000")
     riv = riv[riv.IN_BASIN == 1].to_crs(alb)
 
-    cm = rd(R1 / "5_结果/逐边对照_正式方案.csv")
-    cm = cm[cm["边类别"] == "普通边"].copy()
-    mn = rd(R1 / "2_中间数据/xb/长江/compare_NAT_MINERR.csv").set_index("弃水渠道代码")
-    cm["diag"] = cm["弃水渠道代码"].map(mn["一致"])
+    cm = rd(RES_YANGTZE / "edge_comparison_adopted.csv")
+    cm = cm[cm["edge_category"] == "regular"].copy()
+    mn = rd(RES_YANGTZE / "work" / "compare_NAT_MINERR.csv").set_index("spill_channel_code")
+    cm["diag"] = cm["spill_channel_code"].map(mn["agree"])
 
-    mis = cm[cm["是否一致"] == 0].copy()
+    mis = cm[cm["agree"] == 0].copy()
     mis["cls"] = np.where(mis["diag"] == 1, "snap", "struct")
-    mis["zone"] = mis["上游三级区"].astype(str).str[:3]
-    mis["sea"] = ~mis["全球版下游UID"].isin(nodes.index)
+    mis["zone"] = mis["up_zone_l3"].astype(str).str[:3]
+    mis["sea"] = ~mis["global_down_uid"].isin(nodes.index)
 
     n_tot = len(mis)
     n_snap = int((mis["cls"] == "snap").sum())
@@ -236,8 +235,8 @@ def build_figure() -> plt.Figure:
         sea_s = 44 if is_zoom else 23
 
         for e in mis_ordered.itertuples():
-            p = nodes.geometry[e.上游节点UID]
-            q = nodes.geometry[e.国家版下游UID]
+            p = nodes.geometry[e.up_node_uid]
+            q = nodes.geometry[e.national_down_uid]
             col = F5_COLORS[e.cls]
             z_off = 0.25 if e.cls == "struct" else 0.0
 
@@ -258,8 +257,8 @@ def build_figure() -> plt.Figure:
             p_nat.set_clip_path(ax.patch)
             ax.add_patch(p_nat)
 
-            if e.全球版下游UID in nodes.index:
-                gq = nodes.geometry[e.全球版下游UID]
+            if e.global_down_uid in nodes.index:
+                gq = nodes.geometry[e.global_down_uid]
                 p_glb = FancyArrowPatch(
                     posA=(p.x, p.y),
                     posB=(gq.x, gq.y),
@@ -340,7 +339,7 @@ def build_figure() -> plt.Figure:
     for zc, label_txt, pos_xy, ha, va in zone_specs:
         sub = mis[mis["zone"] == zc]
         assert len(sub) > 0
-        pts = [nodes.geometry[u] for u in sub["上游节点UID"]]
+        pts = [nodes.geometry[u] for u in sub["up_node_uid"]]
         mx = float(np.median([p.x for p in pts]))
         my = float(np.median([p.y for p in pts]))
         ann = ax_b.annotate(

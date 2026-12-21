@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""F3 standalone redraw: The 28 study basins on 150°E Pacific-centered GS(2025)0904 world map.
+"""F3: The 28 study basins on a 150°E Pacific-centered world map.
 
-Key upgrades over v6 (`20261217_v6`):
+Design highlights:
   1. Warm-ivory Scheme A geographic aesthetic (#F3EFE7 land + #F3F8FB subtle ice-blue sea [default]
      or #FFFFFF pure-white sea [Variant B]) matching Figure 2 / Figures S7–S34.
   2. High-contrast zero-hatch Lock 4 colors:
@@ -38,7 +38,6 @@ from fig_style_v5_eval import (
     C_REF,
     C_THIS_TXT,
     C_TXT,
-    D2,
     EN,
     FS_MIN,
     GCOL,
@@ -49,8 +48,9 @@ from fig_style_v5_eval import (
     OUT,
     PDF_OUT,
     PREV,
-    R3,
-    R6B,
+    RES_CORE12,
+    RES_EXT15,
+    RES_PUBLIC,
     STD_MAP_ROOT,
     STYLE_MODE,
     W2,
@@ -121,23 +121,23 @@ def _strip_sliver_holes(geom, min_area_deg2: float = 0.01):
 def build_figure(sea_mode: str = "ice") -> plt.Figure:
     assert sea_mode in ("ice", "white"), f"Unknown sea_mode: {sea_mode}"
 
-    bt = rd(R6B / "5_结果/28流域并列总表.csv")
-    bt["en"] = bt["流域"].map(EN)
-    bt["g"] = bt["组"].map(GKEY)
+    bt = rd(RES_EXT15 / "basins_28_summary.csv")
+    bt["en"] = bt["basin"].map(EN)
+    bt["g"] = bt["group"].map(GKEY)
     assert len(bt) == 28 and set(bt["en"]) == set(ORDER)
-    assert int(bt["门槛全部通过"].astype(bool).sum()) == 28
+    assert int(bt["all_gates_passed"].astype(bool).sum()) == 28
     assert int((bt["g"] == "core").sum()) == 12
     assert int((bt["g"] == "ext").sum()) == 15
     assert int((bt["g"] == "yz").sum()) == 1
     bt["no"] = bt["en"].map({n: i + 1 for i, n in enumerate(ORDER)})
 
-    p_land = STD_MAP_ROOT / "gc(2016)1665审图号世界地图1" / "陆域.shp"
-    p_border = STD_MAP_ROOT / "中文论文" / "国界线.shp"
-    p_disp_line = STD_MAP_ROOT / "gc(2016)1665审图号世界地图" / "争议地区线.shp"
-    p_disp_fill = STD_MAP_ROOT / "中文论文" / "争议地区设色.shp"
-    p_chiwei = STD_MAP_ROOT / "azr2024602-邸彦峰-插图" / "赤尾屿.shp"
+    p_land = STD_MAP_ROOT / "land.shp"
+    p_border = STD_MAP_ROOT / "national_borders.shp"
+    p_disp_line = STD_MAP_ROOT / "disputed_lines.shp"
+    p_disp_fill = STD_MAP_ROOT / "disputed_areas.shp"
+    p_chiwei = STD_MAP_ROOT / "chiwei_island.shp"
     for p_req in (p_land, p_border, p_disp_line, p_disp_fill, p_chiwei):
-        assert p_req.exists(), f"Missing standard map layer: {p_req}"
+        assert p_req.exists(), f"Missing base world map layer: {p_req}"
 
     land = gpd.read_file(p_land)
     borders = gpd.read_file(p_border)
@@ -155,9 +155,9 @@ def build_figure(sea_mode: str = "ice") -> plt.Figure:
     df_b = disp_fill.total_bounds
     assert -78.0 <= df_b[0] <= -70.0 and 31.5 <= df_b[1] <= 37.5
 
-    core = gpd.read_file(D2 / "6_核心12流域数据/核心12流域边界.gpkg")
-    ext = gpd.read_file(R6B / "2_工作数据/扩展15流域边界.gpkg", layer="basins")
-    yz = gpd.read_file(R3 / "2_工作数据/长江/_边界_lev06.gpkg")
+    core = gpd.read_file(RES_PUBLIC / "core_12_basin_boundaries.gpkg")
+    ext = gpd.read_file(RES_EXT15 / "work" / "extension_15_basin_boundaries.gpkg", layer="basins")
+    yz = gpd.read_file(RES_CORE12 / "work" / "28_Yangtze" / "boundary_lev06.gpkg")
 
     idcol = next(c for c in core.columns if "basin_id" in c.lower() or c.upper() == "MAIN_BAS")
     core = core.assign(basin_id=core[idcol].astype("int64"))[["basin_id", "geometry"]]
@@ -166,7 +166,7 @@ def build_figure(sea_mode: str = "ice") -> plt.Figure:
     yz = gpd.GeoDataFrame({"basin_id": [4060009880]}, geometry=[yz_u], crs=4326)
 
     g = pd.concat([core.to_crs(4326), ext.to_crs(4326), yz], ignore_index=True).merge(
-        bt[["basin_id", "en", "g", "no", "出口面积对照"]], on="basin_id"
+        bt[["basin_id", "en", "g", "no", "outlet_area_ratio"]], on="basin_id"
     )
     del core, ext, yz
     gc.collect()
@@ -187,8 +187,8 @@ def build_figure(sea_mode: str = "ice") -> plt.Figure:
         b0, b1, b2, b3 = gm.bounds
         assert (b2 - b0) < 90.0 and -180.0 <= b0 and b2 <= 180.0 and -60.0 <= b1 and b3 <= 84.0
 
-    gg = bt.sort_values("出口面积对照").reset_index(drop=True)
-    ratios = gg["出口面积对照"].to_numpy(dtype=float)
+    gg = bt.sort_values("outlet_area_ratio").reset_index(drop=True)
+    ratios = gg["outlet_area_ratio"].to_numpy(dtype=float)
     n_total = len(gg)
     within_mask = np.abs(ratios - 1.0) <= 0.02
     n_within = int(within_mask.sum())
@@ -196,13 +196,13 @@ def build_figure(sea_mode: str = "ice") -> plt.Figure:
     assert n_total == 28 and n_within == 26 and len(outliers) == 2
 
     cnt_spec = [
-        ("Mountain", "山区"),
-        ("Arid", "干旱区"),
-        ("Cold", "寒区(Köppen D/E)"),
-        ("Endorheic", "内流区"),
-        ("Delta", "三角洲"),
-        ("Plain canal", "平原运河"),
-        ("Irrigated delta", "灌渠三角洲(三角洲且平原运河)"),
+        ("Mountain", "mountain_flag"),
+        ("Arid", "arid_flag"),
+        ("Cold", "cold_flag"),
+        ("Endorheic", "endorheic_flag"),
+        ("Delta", "delta_flag"),
+        ("Plain canal", "is_plain_canal"),
+        ("Irrigated delta", "irrigated_delta_flag"),
     ]
     landform_vals = [int(bt[col].astype(bool).sum()) for _, col in cnt_spec]
     assert len(landform_vals) == 7 and all(0 < v <= n_total for v in landform_vals)
@@ -407,7 +407,7 @@ def build_figure(sea_mode: str = "ice") -> plt.Figure:
         )
 
     for idx_out, r in outliers.iterrows():
-        xx, val = float(idx_out), float(r["出口面积对照"])
+        xx, val = float(idx_out), float(r["outlet_area_ratio"])
         b.annotate(
             f"{r['en']} ({val:.3f})",
             xy=(xx, val),

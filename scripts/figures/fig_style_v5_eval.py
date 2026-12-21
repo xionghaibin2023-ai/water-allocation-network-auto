@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Standalone v5 evaluation visual style foundation for WRR F3 / F7 / F9 redraw.
+"""Standalone evaluation visual style foundation for WRR Figures 3, 7, and 9.
 
-Strictly isolated inside:
-  配置网络自动构建_WRR/5_画图/20261220_独立重绘_F3_F7_F9/
-
-Upgrades over v4/v6 style (aligned with user-praised Scheme A Figure 2 & Figures S7-S34):
+Design pillars (aligned with Scheme A Figure 2 & Figures S7-S34):
   1. Warm-ivory geographic basemap (`#F3EFE7` land, `#F3F8FB` ice-blue sea [Variant A]
      or `#FFFFFF` pure-white sea [Variant B], refined warm-stone coastlines/borders).
   2. High-contrast zero-hatch Lock 4 (28-basin three groups, F3a/F3b/F7a/F7b 1:1 locked):
@@ -44,34 +41,27 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 # ---------------------------------------------------------------------------
-# Isolated output roots (NEVER write outside 20261220_独立重绘_F3_F7_F9)
+# Output roots (configured via WAN_FIG_OUTPUT_DIR, defaulting to ./outputs/figures)
 # ---------------------------------------------------------------------------
-ROOT = HERE.parent
-VAL_DIR = ROOT / "4_验证"
-PREV = VAL_DIR / "图预览"
-ZOOM_DIR = VAL_DIR / "放大核查"
-OUT = ROOT / "5_结果" / "图"
-PDF_OUT = ROOT / "5_结果" / "投稿图件"
+ROOT = HERE.parents[1]
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(ROOT / "outputs" / "figures")))
+VAL_DIR = FIG_OUT / "validation"
+PREV = VAL_DIR / "previews"
+ZOOM_DIR = VAL_DIR / "zoom_qa"
+OUT = FIG_OUT / "png"
+PDF_OUT = FIG_OUT / "pdf"
 
-# Read-only reference to v6 figures (ONLY for side-by-side comparison sheets)
-V6_ROOT = ROOT.parent / "20261217_v6六轮去AI重构与版面精修"
-V6_PNG_DIR = V6_ROOT / "5_结果" / "图"
-V6_PDF_DIR = V6_ROOT / "5_结果" / "投稿图件"
-PAPER_ROOT = ROOT.parent.parent
-
-# Read-only standard GS(2025)0904 world map layers
-STD_MAP_ROOT = (
-    ROOT.parent / "20261215_v4审读图1图3与间距重构" / "2_过程" / "std_world_map" / "commondata"
-)
+# Read-only base world map layers (configured via WAN_STD_MAP_ROOT)
+STD_MAP_ROOT = pathlib.Path(os.environ.get("WAN_STD_MAP_ROOT", "./data/basemaps/world_map"))
 
 # ---------------------------------------------------------------------------
-# Read-only upstream computational roots (NEVER modify files here)
+# Read-only upstream computational roots (configured via WAN_RESULTS_ROOT / WAN_DATA_ROOT)
 # ---------------------------------------------------------------------------
 P = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results"))
-R3 = P / "计算-核心12流域批量建网与面积验证"
-R6A = P / "计算-留出站同口径对照_MERIT与HydroSHEDS"
-R6B = P / "计算-扩展15流域同参数建网与验证"
-D2 = P / "数据-全球底图数据可用性登记"
+RES_CORE12 = P / "core_12_basins"
+RES_HOLDOUT = P / "holdout_hydrography_benchmarks"
+RES_EXT15 = P / "extension_15_basins"
+RES_PUBLIC = pathlib.Path(os.environ.get("WAN_DATA_ROOT", str(P / "public_inputs")))
 
 
 def rd(path: pathlib.Path | str) -> pd.DataFrame:
@@ -392,39 +382,39 @@ def save_fig(
 
 
 # ---------------------------------------------------------------------------
-# Basin name mapping (Chinese -> English) and group key mapping
+# Basin display-name registry (slug/canonical -> display label) and group mapping
 # ---------------------------------------------------------------------------
 EN = {
-    "高韦里河": "Kaveri",
-    "大盐湖流域": "Great Salt Lake",
-    "罗讷河": "Rhône",
-    "阿瓦什河": "Awash",
-    "萨克拉门托-圣华金河": "Sacramento–San Joaquin",
-    "戈达瓦里河": "Godavari",
-    "锡尔河": "Syr Darya",
-    "阿姆河": "Amu Darya",
-    "多瑙河": "Danube",
-    "格兰德河": "Rio Grande",
-    "奥兰治河": "Orange",
-    "赞比西河": "Zambezi",
-    "叶尼塞河": "Yenisei",
-    "巴拉那河": "Paraná",
-    "鄂毕河": "Ob",
-    "波河": "Po",
-    "湄南河": "Chao Phraya",
-    "莱茵河": "Rhine",
-    "克里希纳河": "Krishna",
-    "林波波河": "Limpopo",
-    "圣弗朗西斯科河": "São Francisco",
-    "科罗拉多河": "Colorado",
-    "哥伦比亚河": "Columbia",
-    "湄公河": "Mekong",
-    "印度河": "Indus",
-    "墨累-达令河": "Murray–Darling",
-    "长江": "Yangtze",
-    "密西西比河": "Mississippi",
+    "01_Krishna": "Krishna", "Krishna": "Krishna",
+    "02_Indus": "Indus", "Indus": "Indus",
+    "03_Columbia": "Columbia", "Columbia": "Columbia",
+    "04_Sao_Francisco": "São Francisco", "São Francisco": "São Francisco", "Sao Francisco": "São Francisco",
+    "05_Murray_Darling": "Murray–Darling", "Murray–Darling": "Murray–Darling", "Murray-Darling": "Murray–Darling",
+    "06_Mississippi": "Mississippi", "Mississippi": "Mississippi",
+    "07_Limpopo": "Limpopo", "Limpopo": "Limpopo",
+    "08_Po": "Po", "Po": "Po",
+    "09_Mekong": "Mekong", "Mekong": "Mekong",
+    "10_Chao_Phraya": "Chao Phraya", "Chao Phraya": "Chao Phraya",
+    "11_Colorado": "Colorado", "Colorado": "Colorado",
+    "12_Rhine": "Rhine", "Rhine": "Rhine",
+    "13_Yenisei": "Yenisei", "Yenisei": "Yenisei",
+    "14_Danube": "Danube", "Danube": "Danube",
+    "15_Great_Salt_Lake": "Great Salt Lake", "Great Salt Lake": "Great Salt Lake",
+    "16_Orange": "Orange", "Orange": "Orange",
+    "17_Parana": "Paraná", "Paraná": "Paraná", "Parana": "Paraná",
+    "18_Godavari": "Godavari", "Godavari": "Godavari",
+    "19_Rio_Grande": "Rio Grande", "Rio Grande": "Rio Grande",
+    "20_Rhone": "Rhône", "Rhône": "Rhône", "Rhone": "Rhône",
+    "21_Sacramento_San_Joaquin": "Sacramento–San Joaquin", "Sacramento–San Joaquin": "Sacramento–San Joaquin",
+    "22_Zambezi": "Zambezi", "Zambezi": "Zambezi",
+    "23_Ob": "Ob", "Ob": "Ob",
+    "24_Syr_Darya": "Syr Darya", "Syr Darya": "Syr Darya",
+    "25_Amu_Darya": "Amu Darya", "Amu Darya": "Amu Darya",
+    "26_Awash": "Awash", "Awash": "Awash",
+    "27_Kaveri": "Kaveri", "Kaveri": "Kaveri",
+    "28_Yangtze": "Yangtze", "Yangtze": "Yangtze",
 }
-GKEY = {"核心": "core", "扩展": "ext", "长江": "yz"}
+GKEY = {"Core": "core", "Extension": "ext", "Yangtze": "yz"}
 
 
 def fmt_deg(val: float, pos: str, neg: str) -> str:

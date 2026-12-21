@@ -52,46 +52,47 @@ from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.patches import FancyArrowPatch
 
 # ---------------------------------------------------------------------------
-# Workspace output roots (all writes strictly inside current task directory)
+# Output roots (configured via WAN_FIG_OUTPUT_DIR, defaulting to ./outputs/figures)
 # ---------------------------------------------------------------------------
-ROOT = HERE.parent
-VAL_DIR = ROOT / "4_验证"
-PREV = VAL_DIR / "图预览"
-ZOOM_DIR = VAL_DIR / "放大核查"
-OUT = ROOT / "5_结果" / "图"
-PDF_OUT = ROOT / "5_结果" / "投稿图件"
+ROOT = HERE.parents[1]
+FIG_OUT = pathlib.Path(os.environ.get("WAN_FIG_OUTPUT_DIR", str(ROOT / "outputs" / "figures")))
+VAL_DIR = FIG_OUT / "validation"
+PREV = VAL_DIR / "previews"
+ZOOM_DIR = VAL_DIR / "zoom_qa"
+OUT = FIG_OUT / "png"
+PDF_OUT = FIG_OUT / "pdf"
 
 # ---------------------------------------------------------------------------
-# Read-only upstream computational roots (NEVER modify files here)
+# Read-only upstream computational roots (configured via WAN_RESULTS_ROOT / WAN_VALIDATION_ROOT)
 # ---------------------------------------------------------------------------
 P = pathlib.Path(os.environ.get("WAN_RESULTS_ROOT", "./data/results"))
-R1 = P / "计算-长江控制实验_面积引导吸附与误差分解"
-R2 = P / "计算-去人工化改造_自动规则与长江回归"
-R3 = P / "计算-核心12流域批量建网与面积验证"
-R6A = P / "计算-留出站同口径对照_MERIT与HydroSHEDS"
-R6B = P / "计算-扩展15流域同参数建网与验证"
-R6C = P / "计算-长江映射机制对照_首达簇vs成本映射"
-R7B = P / "计算-长河口湾通用规则与28流域回归"
-D2 = P / "数据-全球底图数据可用性登记"
-Q3 = P / "Q3验证-三臂烧切对照" / "3_结果"
-CLAUDE_VAL = pathlib.Path(os.environ.get("WAN_VALIDATION_ROOT", str(P / "validation")))
-R11 = CLAUDE_VAL / "计算-留出站点集说明与规则选择影响" / "5_结果"
-R17 = CLAUDE_VAL / "计算-全球流程烧切方案对照" / "5_结果"
+RES_YANGTZE = P / "yangtze_benchmark"
+RES_AUTO = P / "automation_sensitivity"
+RES_CORE12 = P / "core_12_basins"
+RES_HOLDOUT = P / "holdout_hydrography_benchmarks"
+RES_EXT15 = P / "extension_15_basins"
+RES_MAPPING = P / "yangtze_mapping_comparison"
+RES_ESTUARY = P / "estuary_and_28basins"
+RES_PUBLIC = pathlib.Path(os.environ.get("WAN_DATA_ROOT", str(P / "public_inputs")))
+RES_BURNING_YZ = P / "yangtze_burning_arms" / "results"
+VAL_ROOT = pathlib.Path(os.environ.get("WAN_VALIDATION_ROOT", str(P / "validation")))
+VAL_RULES = VAL_ROOT / "holdout_and_rules"
+VAL_BURNING = VAL_ROOT / "global_burning_schemes"
 
-# Round-5 F5 full-coverage public Yangtze DEM (covers Taihu-Shanghai with zero clipping)
-F5_FULL_DEM = R2 / "2_工作数据" / "长江重建_gedtm_c20o3_full" / "dem_filled.tif"
+# Full-coverage public Yangtze DEM (covers Taihu-Shanghai with zero clipping)
+F5_FULL_DEM = RES_AUTO / "work" / "yangtze_gedtm_c20o3_full" / "dem_filled.tif"
 
 
 def rd(path: pathlib.Path | str) -> pd.DataFrame:
-    """Read UTF-8-SIG CSV from read-only upstream data directories."""
+    """Read UTF-8 CSV from read-only upstream data directories."""
     return pd.read_csv(path, encoding="utf-8-sig")
 
 
-def basin_dem_path(basin_cn: str, grp: str) -> pathlib.Path:
+def basin_dem_path(basin_slug: str, grp: str) -> pathlib.Path:
     """Return read-only 240 m conditioned DEM path for any of the 28 study basins."""
-    base = R3 if grp in ("核心", "长江") else R6B
-    dem = base / "2_工作数据" / basin_cn / "HR_main" / "_底座" / "dem_filled.tif"
-    assert dem.exists(), f"Missing basin DEM for {basin_cn} ({grp}): {dem}"
+    base = RES_CORE12 if grp in ("Core", "Yangtze") else RES_EXT15
+    dem = base / "work" / basin_slug / "HR_main" / "_base" / "dem_filled.tif"
+    assert dem.exists(), f"Missing basin DEM for {basin_slug} ({grp}): {dem}"
     return dem
 
 
@@ -816,39 +817,39 @@ def save_fig(
 
 
 # ---------------------------------------------------------------------------
-# Basin name mapping (Chinese -> English) and group key mapping
+# Basin display-name registry (slug/canonical -> display label) and group mapping
 # ---------------------------------------------------------------------------
 EN = {
-    "高韦里河": "Kaveri",
-    "大盐湖流域": "Great Salt Lake",
-    "罗讷河": "Rhône",
-    "阿瓦什河": "Awash",
-    "萨克拉门托-圣华金河": "Sacramento–San Joaquin",
-    "戈达瓦里河": "Godavari",
-    "锡尔河": "Syr Darya",
-    "阿姆河": "Amu Darya",
-    "多瑙河": "Danube",
-    "格兰德河": "Rio Grande",
-    "奥兰治河": "Orange",
-    "赞比西河": "Zambezi",
-    "叶尼塞河": "Yenisei",
-    "巴拉那河": "Paraná",
-    "鄂毕河": "Ob",
-    "波河": "Po",
-    "湄南河": "Chao Phraya",
-    "莱茵河": "Rhine",
-    "克里希纳河": "Krishna",
-    "林波波河": "Limpopo",
-    "圣弗朗西斯科河": "São Francisco",
-    "科罗拉多河": "Colorado",
-    "哥伦比亚河": "Columbia",
-    "湄公河": "Mekong",
-    "印度河": "Indus",
-    "墨累-达令河": "Murray–Darling",
-    "长江": "Yangtze",
-    "密西西比河": "Mississippi",
+    "01_Krishna": "Krishna", "Krishna": "Krishna",
+    "02_Indus": "Indus", "Indus": "Indus",
+    "03_Columbia": "Columbia", "Columbia": "Columbia",
+    "04_Sao_Francisco": "São Francisco", "São Francisco": "São Francisco", "Sao Francisco": "São Francisco",
+    "05_Murray_Darling": "Murray–Darling", "Murray–Darling": "Murray–Darling", "Murray-Darling": "Murray–Darling",
+    "06_Mississippi": "Mississippi", "Mississippi": "Mississippi",
+    "07_Limpopo": "Limpopo", "Limpopo": "Limpopo",
+    "08_Po": "Po", "Po": "Po",
+    "09_Mekong": "Mekong", "Mekong": "Mekong",
+    "10_Chao_Phraya": "Chao Phraya", "Chao Phraya": "Chao Phraya",
+    "11_Colorado": "Colorado", "Colorado": "Colorado",
+    "12_Rhine": "Rhine", "Rhine": "Rhine",
+    "13_Yenisei": "Yenisei", "Yenisei": "Yenisei",
+    "14_Danube": "Danube", "Danube": "Danube",
+    "15_Great_Salt_Lake": "Great Salt Lake", "Great Salt Lake": "Great Salt Lake",
+    "16_Orange": "Orange", "Orange": "Orange",
+    "17_Parana": "Paraná", "Paraná": "Paraná", "Parana": "Paraná",
+    "18_Godavari": "Godavari", "Godavari": "Godavari",
+    "19_Rio_Grande": "Rio Grande", "Rio Grande": "Rio Grande",
+    "20_Rhone": "Rhône", "Rhône": "Rhône", "Rhone": "Rhône",
+    "21_Sacramento_San_Joaquin": "Sacramento–San Joaquin", "Sacramento–San Joaquin": "Sacramento–San Joaquin",
+    "22_Zambezi": "Zambezi", "Zambezi": "Zambezi",
+    "23_Ob": "Ob", "Ob": "Ob",
+    "24_Syr_Darya": "Syr Darya", "Syr Darya": "Syr Darya",
+    "25_Amu_Darya": "Amu Darya", "Amu Darya": "Amu Darya",
+    "26_Awash": "Awash", "Awash": "Awash",
+    "27_Kaveri": "Kaveri", "Kaveri": "Kaveri",
+    "28_Yangtze": "Yangtze", "Yangtze": "Yangtze",
 }
-GKEY = {"核心": "core", "扩展": "ext", "长江": "yz"}
+GKEY = {"Core": "core", "Extension": "ext", "Yangtze": "yz"}
 
 
 def fmt_deg(val: float, pos: str, neg: str) -> str:

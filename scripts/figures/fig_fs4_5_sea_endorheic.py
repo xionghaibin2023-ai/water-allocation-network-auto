@@ -1,12 +1,10 @@
 # -*- coding: utf-8 -*-
-"""FS4 (sea definitions) and FS5 (endorheic terminal rule) in Round-5 monotonic SI order (M5 labels).
+"""FS4 (sea definitions) and FS5 (endorheic terminal rule) in monotonic SI order.
 
-Round-5 refinements:
-  - FS4 (FS4_sea_definitions.png / FigureS4.pdf):
-      * Legend 'Edge of reading window' -> 'Window boundary' (and panel (b) x-tick 'Window\nboundary')
-  - FS5 (FS5_endorheic_rule.png / FigureS5.pdf):
-      * Legend 'Primary endorheic flag (edge sea)' -> 'Primary endorheic rule'
-  - All numeric values, assertions, and Theme W colors 100% preserved.
+Figures generated:
+  - FS4 (FS4_sea_definitions.png / FigureS4.pdf): sea-mask definition criteria comparison.
+  - FS5 (FS5_endorheic_rule.png / FigureS5.pdf): outlet-area ratio shift across endorheic
+    terminal rules.
 """
 from __future__ import annotations
 
@@ -34,11 +32,11 @@ from fig_style_v4 import (  # noqa: E402
     OUT,
     PDF_OUT,
     PREV,
-    R6B,
-    R7B,
-    R11,
+    RES_ESTUARY,
+    RES_EXT15,
     STYLE_MODE,
     TXT_TOKENS,
+    VAL_RULES,
     W2,
     W_MID,
     apply_grid,
@@ -56,9 +54,9 @@ assert fig_style_v4.FS_MIN >= 6.5
 
 
 def fs4_sea_definitions() -> None:
-    s = rd(R11 / "海面定义三版本判据.csv").set_index("海面定义")
-    n_basins = int(s["评估流域数"].iloc[0])
-    n_gauges = int(s["留出站数"].iloc[0])
+    s = rd(VAL_RULES / "sea_definition_criteria.csv").set_index("sea_definition")
+    n_basins = int(s["evaluated_basins"].iloc[0])
+    n_gauges = int(s["holdout_gauges"].iloc[0])
     assert n_basins == 28 and n_gauges == 1891
 
     defs = [
@@ -67,15 +65,15 @@ def fs4_sea_definitions() -> None:
         ("S2_coastline", "Coastline (adopted)", "Coastline", C_W_PRIMARY, TXT_TOKENS["sea"], True),
     ]
     criteria = [
-        ("门槛全过流域数", "Pass all gates"),
-        ("窗口稳健流域数", "Buffer invariant\n(30–100 km)"),
-        ("出口面积±2%内流域数(R6b口径)", "Outlet area\nwithin ±2%"),
+        ("basins_all_gates_pass", "Pass all gates"),
+        ("basins_buffer_invariant", "Buffer invariant\n(30–100 km)"),
+        ("basins_outlet_area_within_2pct", "Outlet area\nwithin ±2%"),
     ]
     vals_by_def: dict[str, list[int]] = {}
     holdout_pcts: list[float] = []
     for key, _, _, _, _, _ in defs:
         vals_by_def[key] = [int(s.loc[key, col_name]) for col_name, _ in criteria]
-        holdout_pcts.append(100.0 * float(s.loc[key, "28流域留出≤10%比例"]))
+        holdout_pcts.append(100.0 * float(s.loc[key, "holdout_28basins_le_10pct_frac"]))
 
     assert vals_by_def["S2_coastline"] == [28, 28, 25]
     assert vals_by_def["S0_edge"] == [28, 27, 23]
@@ -161,24 +159,26 @@ def fs4_sea_definitions() -> None:
 
 
 def fs5_endorheic_rule() -> None:
-    nb = rd(R6B / "5_结果/新旧规则对照.csv").copy()
-    nb["old"] = nb["旧_出口面积对照"].astype(float)
-    nb["new"] = nb["新_出口面积对照"].astype(float)
-    ch = nb[((nb["old"] - nb["new"]).abs() > 0.004) & (nb["流域"] != "萨克拉门托-圣华金河")].copy()
-    ch["en"] = ch["流域"].map(EN)
+    nb = rd(RES_EXT15 / "results" / "endorheic_rule_comparison.csv").copy()
+    nb["old"] = nb["old_outlet_area_ratio"].astype(float)
+    nb["new"] = nb["new_outlet_area_ratio"].astype(float)
+    nb["en"] = nb["basin"].map(EN)
+    ch = nb[((nb["old"] - nb["new"]).abs() > 0.004) & (nb["en"] != "Sacramento–San Joaquin")].copy()
     assert len(ch) == 15 and not ch["en"].isna().any()
     ch = ch.sort_values("old").reset_index(drop=True)
 
-    cur_df = rd(R7B / "5_结果/ENDO触发规则对照.csv").set_index("流域")
-    cur_df = cur_df[cur_df["新_ENDO触发新增终端汇"] > 0]
-    assert [nm for nm in ch["流域"] if nm in cur_df.index] == ["鄂毕河"]
-    ob_cur = float(cur_df.loc["鄂毕河", "新_出口面积比"])
+    cur_df = rd(RES_ESTUARY / "results" / "endo_trigger_comparison.csv").copy()
+    cur_df["en"] = cur_df["basin"].map(EN)
+    cur_df = cur_df.set_index("en")
+    cur_df = cur_df[cur_df["new_endo_added_sinks"] > 0]
+    assert [nm for nm in ch["en"] if nm in cur_df.index] == ["Ob"]
+    ob_cur = float(cur_df.loc["Ob", "new_outlet_area_ratio"])
 
-    ob_idx = int(ch.index[ch["流域"] == "鄂毕河"][0])
+    ob_idx = int(ch.index[ch["en"] == "Ob"][0])
     ob_old, ob_new = float(ch.loc[ob_idx, "old"]), float(ch.loc[ob_idx, "new"])
-    md_idx = int(ch.index[ch["流域"] == "墨累-达令河"][0])
+    md_idx = int(ch.index[ch["en"] == "Murray–Darling"][0])
     md_old = float(ch.loc[md_idx, "old"])
-    rg_idx = int(ch.index[ch["流域"] == "格兰德河"][0])
+    rg_idx = int(ch.index[ch["en"] == "Rio Grande"][0])
     rg_old = float(ch.loc[rg_idx, "old"])
     assert abs(ob_new - 1.238) < 0.002 and abs(ob_cur - 1.010) < 0.002
 
