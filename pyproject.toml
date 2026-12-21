@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rowas-auto"
-version = "1.0.0"
+version = "1.0.1"
 description = "Rule-based automated construction and multi-basin evaluation of water-allocation networks from global open data"
 readme = "README.md"
 license = "MIT"
@@ -17,8 +17,8 @@ authors = [
     {name = "Pengfei Lin", email = "linpf@iwhr.com"},
     {name = "Jinjun You", email = "youjj@iwhr.com"},
     {name = "Rongkang Yu"},
-    {name = "Ziyao Wang"},
     {name = "Danni Lin"},
+    {name = "Ziyao Wang"},
 ]
 dependencies = [
     "geopandas>=1.0.0",

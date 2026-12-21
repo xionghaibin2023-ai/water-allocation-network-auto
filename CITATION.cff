@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "water-allocation-network-auto (rowas_auto): Rule-Based Automated Water-Allocation Network Construction"
 message: "If you use this software or workflow, please cite the accompanying Water Resources Research manuscript and this repository."
 type: software
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-21"
 license: MIT
 repository-code: "https://github.com/xionghaibin2023-ai/water-allocation-network-auto"
@@ -18,7 +18,7 @@ authors:
     affiliation: "Harbin Natural Resources Survey, China Geological Survey"
   - family-names: Ren
     given-names: Liang
-    affiliation: "School of Environment, Tsinghua University"
+    affiliation: "School of Environment, Tsinghua University, Beijing 100084, China"
   - family-names: Lin
     given-names: Pengfei
     email: "linpf@iwhr.com"
@@ -30,11 +30,11 @@ authors:
   - family-names: Yu
     given-names: Rongkang
     affiliation: "State Key Laboratory of Water Cycle and Water Security, College of Hydrology and Water Resources, Hohai University; China Institute of Water Resources and Hydropower Research"
-  - family-names: Wang
-    given-names: Ziyao
-    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
   - family-names: Lin
     given-names: Danni
+    affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
+  - family-names: Wang
+    given-names: Ziyao
     affiliation: "State Key Laboratory of Water Cycle and Water Security, China Institute of Water Resources and Hydropower Research"
 preferred-citation:
   type: article
@@ -56,10 +56,10 @@ preferred-citation:
       given-names: Jinjun
     - family-names: Yu
       given-names: Rongkang
-    - family-names: Wang
-      given-names: Ziyao
     - family-names: Lin
       given-names: Danni
+    - family-names: Wang
+      given-names: Ziyao
 keywords:
   - water-allocation network
   - hydrography

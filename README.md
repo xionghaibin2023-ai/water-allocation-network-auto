@@ -2,10 +2,10 @@
 
 Source code and evaluation suite accompanying the *Water Resources Research* manuscript:
 
-> Haibin Xiong, Yanfeng Di, Xiaoyu Guo, Liang Ren, Pengfei Lin, Jinjun You, Rongkang Yu, Ziyao Wang, and Danni Lin (2026). *Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data*. Submitted to *Water Resources Research* (AGU).
+> Haibin Xiong, Yanfeng Di, Xiaoyu Guo, Liang Ren, Pengfei Lin, Jinjun You, Rongkang Yu, Danni Lin, and Ziyao Wang (2026). *Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data*. Submitted to *Water Resources Research* (AGU).
 
 - **Repository**: [https://github.com/xionghaibin2023-ai/water-allocation-network-auto](https://github.com/xionghaibin2023-ai/water-allocation-network-auto)
-- **Release**: `v1.0.0`
+- **Release**: `v1.0.1`
 - **License**: MIT License (code only; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md))
 
 ---
@@ -209,13 +209,13 @@ python tests/smoke_po_basin.py --zenodo-main-dir /path/to/zenodo_main --hybas-eu
 
 ## Companion Zenodo Datasets
 
-Two companion data archives are prepared on Zenodo (DOIs pending minting upon release):
+Two companion data archives are published on Zenodo:
 
-1. **Main Data Layer** *(Zenodo DOI pending)*:
+1. **Main Data Layer** (DOI: [10.5281/zenodo.25468860](https://doi.org/10.5281/zenodo.25468860)):
    - Full derived network packages (`nodes.gpkg`, `spill_dag.csv`, `unit_node_shares.csv`, `unit_codes.csv`, `audit.json`, `LICENSE.txt`) for the **27 non-Chinese study basins** (`configs/basins_28.csv`, `published_in_main_zenodo = True`; the 28th study basin in the 28-basin atlas, `fig_fs7_34_basin_atlas.py`, is the global-input Yangtze network reproducible from public inputs), released under **CC BY 4.0** pursuant to written HydroSHEDS permission dated 3 November 2026.
    - **Chinese 6-basin aggregate summaries** (Yangtze controlled benchmark plus 5 out-of-sample Chinese basins: Pearl, Huai, Hai, Songliao, and Yellow; basin- and secondary-zone-level summaries only, zero institutional node tables).
 
-2. **Supplementary Diagnostic Layers** *(Zenodo DOI pending)*:
+2. **Supplementary Diagnostic Layers** (DOI: [10.5281/zenodo.25468971](https://doi.org/10.5281/zenodo.25468971)):
    - **Layer A (GRIT)**: `CC BY-NC 4.0`
    - **Layer B (OpenStreetMap)**: `ODbL 1.0`
    - **Layer C (ShareAlike Administrative Boundaries)**: `CC BY-SA 2.0 / ODbL 1.0`
@@ -240,10 +240,10 @@ If you use this software or workflow, please cite the accompanying *Water Resour
 
 ```bibtex
 @software{xiong2026rowasauto,
-  author  = {Xiong, Haibin and Di, Yanfeng and Guo, Xiaoyu and Ren, Liang and Lin, Pengfei and You, Jinjun and Yu, Rongkang and Wang, Ziyao and Lin, Danni},
+  author  = {Xiong, Haibin and Di, Yanfeng and Guo, Xiaoyu and Ren, Liang and Lin, Pengfei and You, Jinjun and Yu, Rongkang and Lin, Danni and Wang, Ziyao},
   title   = {Automated Construction and Multi-Basin Evaluation of Water-Allocation Networks From Global Open Data},
   year    = {2026},
-  version = {1.0.0},
+  version = {1.0.1},
   url     = {https://github.com/xionghaibin2023-ai/water-allocation-network-auto},
   license = {MIT}
 }
