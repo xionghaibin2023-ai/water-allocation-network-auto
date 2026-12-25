@@ -74,40 +74,12 @@ water-allocation-network-auto/
 │   │   ├── 05_reconstruct_unit_geometry.py
 │   │   ├── common.py
 │   │   └── run_guard.py
-│   ├── evaluation/
-│   │   ├── eval_burning_sensitivity.py
-│   │   ├── eval_conservation_audit.py
-│   │   ├── eval_landscape_and_scale.py
-│   │   ├── eval_least_cost_benchmark.py
-│   │   └── eval_shapley_and_benchmarks.py
-│   └── figures/
-│       ├── f1_helpers/
-│       │   ├── easyplot_composite_py.py
-│       │   ├── easyplot_hierarchy_py.py
-│       │   ├── export_roadmap_editable.py
-│       │   ├── geo_25d_primitives.py
-│       │   ├── hybrid_layer_composer.py
-│       │   └── patterns_usgs.svg
-│       ├── fig_f1_export_clean_f5a.py
-│       ├── fig_f1_make_band_d.py
-│       ├── fig_f1_workflow.py
-│       ├── fig_f2_yangtze.py
-│       ├── fig_f3_basins.py
-│       ├── fig_f4_yangtze_agreement.py
-│       ├── fig_f5_yangtze_map.py
-│       ├── fig_f6_mapping.py
-│       ├── fig_f7_holdout.py
-│       ├── fig_f8_samerule.py
-│       ├── fig_f9_types_area.py
-│       ├── fig_fs1_burning.py
-│       ├── fig_fs2_sensitivity.py
-│       ├── fig_fs3_cost.py
-│       ├── fig_fs4_5_sea_endorheic.py
-│       ├── fig_fs6_plain_lake.py
-│       ├── fig_fs7_34_basin_atlas.py
-│       ├── fig_style_tierb_eval.py
-│       ├── fig_style_v4.py
-│       └── fig_style_v5_eval.py
+│   └── evaluation/
+│       ├── eval_burning_sensitivity.py
+│       ├── eval_conservation_audit.py
+│       ├── eval_landscape_and_scale.py
+│       ├── eval_least_cost_benchmark.py
+│       └── eval_shapley_and_benchmarks.py
 └── tests/
     └── smoke_po_basin.py
 ```
@@ -124,7 +96,7 @@ conda activate wan-auto
 pip install -e .
 ```
 
-Core dependencies include `geopandas`, `pyogrio`, `rasterio`, `shapely`, `networkx`, `numpy`, `pandas`, `scipy`, `matplotlib`, `pillow`, `psutil`, and `whitebox==2.3.6`.
+Core dependencies include `geopandas`, `pyogrio`, `rasterio`, `shapely`, `networkx`, `numpy`, `pandas`, `scipy`, `psutil`, and `whitebox==2.3.6`.
 
 ---
 
@@ -211,11 +183,11 @@ python tests/smoke_po_basin.py --zenodo-main-dir /path/to/zenodo_main --hybas-eu
 
 Two companion data archives are published on Zenodo:
 
-1. **Main Data Layer** (DOI: [10.5281/zenodo.25468860](https://doi.org/10.5281/zenodo.25468860)):
-   - Full derived network packages (`nodes.gpkg`, `spill_dag.csv`, `unit_node_shares.csv`, `unit_codes.csv`, `audit.json`, `LICENSE.txt`) for the **27 non-Chinese study basins** (`configs/basins_28.csv`, `published_in_main_zenodo = True`; the 28th study basin in the 28-basin atlas, `fig_fs7_34_basin_atlas.py`, is the global-input Yangtze network reproducible from public inputs), released under **CC BY 4.0** pursuant to written HydroSHEDS permission dated 3 November 2026.
+1. **Main Data Layer** (DOI: [10.5281/zenodo.25480805](https://doi.org/10.5281/zenodo.25480805); Concept DOI: [10.5281/zenodo.25468859](https://doi.org/10.5281/zenodo.25468859)):
+   - Full derived network packages (`nodes.gpkg`, `spill_dag.csv`, `unit_node_shares.csv`, `unit_codes.csv`, `audit.json`, `LICENSE.txt`) for the **27 non-Chinese study basins** (`configs/basins_28.csv`, `published_in_main_zenodo = True`; the 28th study basin in `configs/basins_28.csv` is the global-input Yangtze network reproducible from public inputs), released under **CC BY 4.0** pursuant to written HydroSHEDS permission dated 3 November 2026.
    - **Chinese 6-basin aggregate summaries** (Yangtze controlled benchmark plus 5 out-of-sample Chinese basins: Pearl, Huai, Hai, Songliao, and Yellow; basin- and secondary-zone-level summaries only, zero institutional node tables).
 
-2. **Supplementary Diagnostic Layers** (DOI: [10.5281/zenodo.25468971](https://doi.org/10.5281/zenodo.25468971)):
+2. **Supplementary Diagnostic Layers** (DOI: [10.5281/zenodo.25481047](https://doi.org/10.5281/zenodo.25481047); Concept DOI: [10.5281/zenodo.25468970](https://doi.org/10.5281/zenodo.25468970)):
    - **Layer A (GRIT)**: `CC BY-NC 4.0`
    - **Layer B (OpenStreetMap)**: `ODbL 1.0`
    - **Layer C (ShareAlike Administrative Boundaries)**: `CC BY-SA 2.0 / ODbL 1.0`
